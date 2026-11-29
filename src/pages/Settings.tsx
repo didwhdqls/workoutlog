@@ -4,7 +4,7 @@ import { ask, askText, notify } from '../components/Dialog';
 import { Icon } from '../components/Icon';
 import { RestPicker } from '../components/RestPicker';
 import { ActionSheet } from '../components/Sheet';
-import { DEFAULT_SOUND, previewChime, SOUND_STYLE_LABEL, SOUND_VOLUME_LABEL, type SoundOptions, type SoundStyle, type SoundVolume } from '../lib/sound';
+import { DEFAULT_SOUND, previewChime, SOUND_STYLE_LABEL, SOUND_VOLUME_LABEL, TICK_LABEL, COUNTDOWN_CHOICES, countdownSec, type TickStyle, type SoundOptions, type SoundStyle, type SoundVolume } from '../lib/sound';
 import { saveBackupNative } from '../lib/native';
 import { fmtRest } from '../lib/util';
 import { exportData, useStore, type DataState } from '../store';
@@ -52,7 +52,7 @@ export function Settings() {
   const resetAll = useStore((s) => s.resetAll);
   const navigate = useNavigate();
   const [restMenu, setRestMenu] = useState(false);
-  const [soundMenu, setSoundMenu] = useState<'style' | 'volume' | null>(null);
+  const [soundMenu, setSoundMenu] = useState<'style' | 'volume' | 'countdown' | 'tick' | null>(null);
   const snd: SoundOptions = { ...DEFAULT_SOUND, ...(settings.soundOpts ?? {}) };
   const setSnd = (p: Partial<SoundOptions>) => {
     const next = { ...snd, ...p };
@@ -137,7 +137,21 @@ export function Settings() {
               <span className="muted">{snd.repeat}번</span>
               <Icon name="swap" size={16} />
             </button>
-            <Toggle label="끝나기 3초 전 카운트다운 (틱 틱 틱)" on={snd.countdown} onChange={(v) => setSnd({ countdown: v })} />
+            <button className="list-item" onClick={() => setSoundMenu('countdown')}>
+              <span className="grow">
+                카운트다운
+                <div className="tiny faint">끝나기 전 1초마다 짧은 소리. 마지막 3초는 조금 더 높게 울려요.</div>
+              </span>
+              <span className="muted">{countdownSec(snd) ? `${countdownSec(snd)}초 전부터` : '끔'}</span>
+              <Icon name="chevron" size={18} />
+            </button>
+            {countdownSec(snd) > 0 && (
+              <button className="list-item" onClick={() => setSoundMenu('tick')}>
+                <span className="grow">카운트다운 소리</span>
+                <span className="muted">{TICK_LABEL[snd.tick ?? 'tick']}</span>
+                <Icon name="chevron" size={18} />
+              </button>
+            )}
             <button className="list-item" onClick={() => previewChime(snd)}>
               <span className="grow">
                 알림음 미리 듣기
@@ -252,6 +266,34 @@ export function Settings() {
             onClick: () => {
               setSoundMenu(null);
               setSnd({ style: k });
+            },
+          }))}
+        />
+      )}
+      {soundMenu === 'countdown' && (
+        <ActionSheet
+          title="카운트다운"
+          onClose={() => setSoundMenu(null)}
+          actions={COUNTDOWN_CHOICES.map((k) => ({
+            label: k ? `끝나기 ${k}초 전부터` : '끔',
+            active: countdownSec(snd) === k,
+            onClick: () => {
+              setSoundMenu(null);
+              setSnd({ countdown: k });
+            },
+          }))}
+        />
+      )}
+      {soundMenu === 'tick' && (
+        <ActionSheet
+          title="카운트다운 소리"
+          onClose={() => setSoundMenu(null)}
+          actions={(Object.keys(TICK_LABEL) as TickStyle[]).map((k) => ({
+            label: TICK_LABEL[k],
+            active: (snd.tick ?? 'tick') === k,
+            onClick: () => {
+              setSoundMenu(null);
+              setSnd({ tick: k });
             },
           }))}
         />

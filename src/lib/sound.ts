@@ -37,13 +37,21 @@ export function unlockAudio() {
 
 export type SoundStyle = 'chime' | 'beep' | 'bell' | 'alarm' | 'rise';
 export type SoundVolume = 1 | 2 | 3;
+export type TickStyle = 'tick' | 'beep' | 'wood';
+export const TICK_LABEL: Record<TickStyle, string> = { tick: '틱 (짧고 높게)', beep: '삑 (전자음)', wood: '톡 (낮고 둥글게)' };
+export const COUNTDOWN_CHOICES = [0, 3, 5, 10] as const;
+/** 카운트다운 초 (예전 true/false 설정도 읽음) */
+export const countdownSec = (o: Pick<SoundOptions, 'countdown'>): number =>
+  o.countdown === true ? 3 : typeof o.countdown === 'number' ? o.countdown : 0;
 export interface SoundOptions {
   style: SoundStyle;
   volume: SoundVolume;
   /** 몇 번 반복할지 */
   repeat: 1 | 2 | 3;
-  /** 끝나기 3초 전부터 1초마다 짧게 '틱' */
-  countdown: boolean;
+  /** 끝나기 몇 초 전부터 1초마다 짧게 '틱' (0 = 끔). 예전 설정의 true는 3초 */
+  countdown: number | boolean;
+  /** 카운트다운 틱 소리 */
+  tick?: TickStyle;
 }
 
 export const SOUND_STYLE_LABEL: Record<SoundStyle, string> = {
@@ -55,7 +63,7 @@ export const SOUND_STYLE_LABEL: Record<SoundStyle, string> = {
 };
 export const SOUND_VOLUME_LABEL: Record<SoundVolume, string> = { 1: '보통', 2: '크게', 3: '아주 크게' };
 
-export const DEFAULT_SOUND: SoundOptions = { style: 'chime', volume: 2, repeat: 1, countdown: false };
+export const DEFAULT_SOUND: SoundOptions = { style: 'chime', volume: 2, repeat: 1, countdown: 0, tick: 'tick' };
 let opts: SoundOptions = DEFAULT_SOUND;
 export function setSoundOptions(o: Partial<SoundOptions>) {
   opts = { ...DEFAULT_SOUND, ...o };
@@ -155,11 +163,26 @@ function chimeAt(at: number, o: SoundOptions = opts): OscillatorNode[] {
   return nodes;
 }
 
-/** 끝나기 3·2·1초 전 짧은 틱 */
+const TICK_NOTE: Record<TickStyle, Note> = {
+  tick: { dt: 0, freq: 1500, dur: 0.05, type: 'sine' },
+  beep: { dt: 0, freq: 1760, dur: 0.09, type: 'square', level: 0.5 },
+  wood: { dt: 0, freq: 620, dur: 0.08, type: 'triangle' },
+};
+
+/** 끝나기 N…1초 전 짧은 틱. 마지막 3초는 조금 더 높고 크게 */
 function ticksBefore(endAt: number, o: SoundOptions): OscillatorNode[] {
-  if (!ctx || !o.countdown) return [];
-  const peak = (PEAK[o.volume] ?? PEAK[2]) * 0.6;
-  return [3, 2, 1].filter((k) => endAt - k > ctx!.currentTime + 0.05).map((k) => tone({ dt: 0, freq: 1200, dur: 0.06, type: 'sine' }, endAt - k, peak));
+  const n = countdownSec(o);
+  if (!ctx || !n) return [];
+  const base = TICK_NOTE[o.tick ?? 'tick'] ?? TICK_NOTE.tick;
+  const peak = PEAK[o.volume] ?? PEAK[2];
+  const out: OscillatorNode[] = [];
+  for (let k = n; k >= 1; k--) {
+    const at = endAt - k;
+    if (at <= ctx.currentTime + 0.05) continue;
+    const last = k <= 3;
+    out.push(tone({ ...base, freq: base.freq * (last ? 1.25 : 1) }, at, peak * (last ? 0.7 : 0.45)));
+  }
+  return out;
 }
 
 let scheduled: { endAt: number; startAt: number; nodes: OscillatorNode[] } | null = null;
@@ -225,9 +248,10 @@ export function previewChime(o?: Partial<SoundOptions>) {
   const use = { ...opts, ...(o ?? {}) };
   const play = () => {
     const t = ctx!.currentTime + 0.05;
-    if (use.countdown) {
-      ticksBefore(t + 3, use);
-      chimeAt(t + 3, use);
+    const n = Math.min(3, countdownSec(use)); // 미리 듣기는 마지막 3초만
+    if (n) {
+      ticksBefore(t + n, { ...use, countdown: n });
+      chimeAt(t + n, use);
     } else chimeAt(t, use);
   };
   if (ctx.state === 'running') play();
