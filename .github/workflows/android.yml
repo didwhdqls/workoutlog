@@ -62,8 +62,10 @@ jobs:
           VERSION_CODE: ${{ github.run_number }}
         run: |
           chmod +x gradlew
-          if ! ./gradlew assembleRelease --no-daemon --console=plain > "$RUNNER_TEMP/gradle.log" 2>&1; then
-            grep -E "error:|FAILURE|What went wrong|> " "$RUNNER_TEMP/gradle.log" | head -20 | while IFS= read -r l; do echo "::error::$l"; done
+          if ! ./gradlew assembleRelease --no-daemon --console=plain --stacktrace > "$RUNNER_TEMP/gradle.log" 2>&1; then
+            msg=$( { grep -A8 "What went wrong" "$RUNNER_TEMP/gradle.log"; grep -m5 -E "^e: |error:|Caused by" "$RUNNER_TEMP/gradle.log"; } | head -30 | awk 'BEGIN{ORS="%0A"} {print}')
+            echo "::error::$msg"
+            echo "KEYSTORE_PASSWORD length: ${#KEYSTORE_PASSWORD}, KEYSTORE_PATH set: ${KEYSTORE_PATH:+yes}"
             tail -60 "$RUNNER_TEMP/gradle.log"
             exit 1
           fi
