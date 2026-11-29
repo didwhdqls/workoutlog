@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../store';
-import { beep, buzz, cancelChime, scheduleChime } from '../lib/sound';
+import { beep, buzz, cancelChime, scheduleChime, setSoundOptions } from '../lib/sound';
 import { syncRestNotification } from '../lib/native';
 import { fmtDuration } from '../lib/util';
 
@@ -17,9 +17,10 @@ export function RestTimer({ overTab }: { overTab: boolean }) {
   // 끝나는 시각에 알림음 미리 예약 (+15초 등으로 바뀌면 다시 예약, 휴식을 끄면 취소)
   const endAtKey = rest?.endAt ?? null;
   useEffect(() => {
+    setSoundOptions(settings.soundOpts ?? {});
     if (endAtKey != null && settings.sound) scheduleChime(endAtKey);
     else cancelChime();
-  }, [endAtKey, settings.sound]);
+  }, [endAtKey, settings.sound, settings.soundOpts]);
   // 안드로이드 앱: 화면이 꺼지거나 다른 앱으로 가면 휴식 끝에 폰 알림
   const restLabel = rest?.label ?? '';
   useEffect(() => {

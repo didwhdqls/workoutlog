@@ -202,6 +202,8 @@ export interface Routine {
 export interface Settings {
   defaultRestSec: number;
   sound: boolean;
+  /** 알림음 종류·크기·반복·카운트다운 (없으면 기본값) */
+  soundOpts?: import('./lib/sound').SoundOptions;
   vibrate: boolean;
   lastGymId: string | null;
   /** 주 시작 요일: 1 = 월요일, 0 = 일요일 */

@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { ask, askText, notify } from '../components/Dialog';
 import { Icon } from '../components/Icon';
 import { RestPicker } from '../components/RestPicker';
-import { previewChime } from '../lib/sound';
+import { ActionSheet } from '../components/Sheet';
+import { DEFAULT_SOUND, previewChime, SOUND_STYLE_LABEL, SOUND_VOLUME_LABEL, type SoundOptions, type SoundStyle, type SoundVolume } from '../lib/sound';
 import { saveBackupNative } from '../lib/native';
 import { fmtRest } from '../lib/util';
 import { exportData, useStore, type DataState } from '../store';
@@ -51,6 +52,13 @@ export function Settings() {
   const resetAll = useStore((s) => s.resetAll);
   const navigate = useNavigate();
   const [restMenu, setRestMenu] = useState(false);
+  const [soundMenu, setSoundMenu] = useState<'style' | 'volume' | null>(null);
+  const snd: SoundOptions = { ...DEFAULT_SOUND, ...(settings.soundOpts ?? {}) };
+  const setSnd = (p: Partial<SoundOptions>) => {
+    const next = { ...snd, ...p };
+    update({ soundOpts: next });
+    previewChime(next);
+  };
   const fileRef = useRef<HTMLInputElement>(null);
 
   const doExport = async () => {
@@ -112,13 +120,33 @@ export function Settings() {
           <Icon name="swap" size={16} />
         </button>
         <Toggle label="휴식 종료 알림음" on={settings.sound} onChange={(v) => update({ sound: v })} />
-        <button className="list-item" onClick={() => previewChime()}>
-          <span className="grow">
-            알림음 미리 듣기
-            <div className="tiny faint">짧은 두 음이에요. 이어폰을 끼고 있으면 이어폰으로 나와요.</div>
-          </span>
-          <Icon name="play" size={16} />
-        </button>
+        {settings.sound && (
+          <>
+            <button className="list-item" onClick={() => setSoundMenu('style')}>
+              <span className="grow">알림음 종류</span>
+              <span className="muted">{SOUND_STYLE_LABEL[snd.style]}</span>
+              <Icon name="chevron" size={18} />
+            </button>
+            <button className="list-item" onClick={() => setSoundMenu('volume')}>
+              <span className="grow">알림음 크기</span>
+              <span className="muted">{SOUND_VOLUME_LABEL[snd.volume]}</span>
+              <Icon name="chevron" size={18} />
+            </button>
+            <button className="list-item" onClick={() => setSnd({ repeat: snd.repeat === 3 ? 1 : ((snd.repeat + 1) as 2 | 3) })}>
+              <span className="grow">반복 횟수</span>
+              <span className="muted">{snd.repeat}번</span>
+              <Icon name="swap" size={16} />
+            </button>
+            <Toggle label="끝나기 3초 전 카운트다운 (틱 틱 틱)" on={snd.countdown} onChange={(v) => setSnd({ countdown: v })} />
+            <button className="list-item" onClick={() => previewChime(snd)}>
+              <span className="grow">
+                알림음 미리 듣기
+                <div className="tiny faint">이어폰을 끼고 있으면 이어폰으로 나와요. 폰 미디어 볼륨도 함께 확인해 주세요.</div>
+              </span>
+              <Icon name="play" size={16} />
+            </button>
+          </>
+        )}
         <Toggle label="휴식 종료 진동 (안드로이드)" on={settings.vibrate} onChange={(v) => update({ vibrate: v })} />
       </div>
 
@@ -214,6 +242,34 @@ export function Settings() {
         운동기록 v0.1 · 홈 화면에 추가하면 앱처럼 쓸 수 있어요
       </p>
 
+      {soundMenu === 'style' && (
+        <ActionSheet
+          title="알림음 종류"
+          onClose={() => setSoundMenu(null)}
+          actions={(Object.keys(SOUND_STYLE_LABEL) as SoundStyle[]).map((k) => ({
+            label: SOUND_STYLE_LABEL[k],
+            active: snd.style === k,
+            onClick: () => {
+              setSoundMenu(null);
+              setSnd({ style: k });
+            },
+          }))}
+        />
+      )}
+      {soundMenu === 'volume' && (
+        <ActionSheet
+          title="알림음 크기"
+          onClose={() => setSoundMenu(null)}
+          actions={([1, 2, 3] as SoundVolume[]).map((k) => ({
+            label: SOUND_VOLUME_LABEL[k],
+            active: snd.volume === k,
+            onClick: () => {
+              setSoundMenu(null);
+              setSnd({ volume: k });
+            },
+          }))}
+        />
+      )}
       {restMenu && (
         <RestPicker
           title="기본 휴식 시간"
