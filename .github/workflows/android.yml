@@ -33,12 +33,23 @@ jobs:
       - name: 서명 키 확인
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           if [ -z "$KEYSTORE_B64" ]; then
             echo "::error::GitHub Secrets에 ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD 를 먼저 추가해 주세요."
             exit 1
           fi
-          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+          echo "$KEYSTORE_B64" | tr -d ' 
+' | base64 -d > "$RUNNER_TEMP/release.p12" || { echo "::error::ANDROID_KEYSTORE_BASE64 값을 해석하지 못했어요. txt 파일 내용 전체를 다시 붙여 넣어 주세요."; exit 1; }
+          PW=$(printf '%s' "$KEYSTORE_PW" | tr -d '
+')
+          if ! keytool -list -storetype pkcs12 -keystore "$RUNNER_TEMP/release.p12" -storepass "$PW" -alias workoutlog > /dev/null 2>&1; then
+            echo "::error::서명 키 비밀번호가 맞지 않거나 키 파일이 달라요. ANDROID_KEYSTORE_PASSWORD 를 다시 확인해 주세요."
+            exit 1
+          fi
+          echo "::add-mask::$PW"
+          echo "KEYSTORE_PASSWORD=$PW" >> "$GITHUB_ENV"
+          echo "서명 키 확인 완료"
 
       - name: 웹 화면 빌드
         run: |
@@ -50,11 +61,14 @@ jobs:
         working-directory: android
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/release.p12
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           VERSION_CODE: ${{ github.run_number }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+          if ! ./gradlew assembleRelease --no-daemon --console=plain > "$RUNNER_TEMP/gradle.log" 2>&1; then
+            grep -E "error:|FAILURE|What went wrong|> " "$RUNNER_TEMP/gradle.log" | head -20 | while IFS= read -r l; do echo "::error::$l"; done
+            tail -60 "$RUNNER_TEMP/gradle.log"
+            exit 1
+          fi
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/workoutlog.apk"
 
       - name: Releases에 올리기
