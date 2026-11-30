@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BarChart } from '../components/BarChart';
 import { Icon } from '../components/Icon';
+import { PRSummary } from '../components/PRSummary';
 import { SUB_LABEL, SUBS_BY_GROUP } from '../data/muscles';
 import { fmtGuide, GROUP_GUIDE, guideStatus, STATUS_LABEL, SUB_GUIDE, type GuideStatus, type VolumeGuide } from '../data/volumeGuide';
 import { fmtVolume, latestBodyweight } from '../lib/stats';
@@ -185,6 +186,8 @@ export function Stats() {
           {cur.cardioSec > 0 && <div className="foot">유산소 {Math.round(cur.cardioSec / 60)}분</div>}
         </div>
       </div>
+
+      <PRSummary start={sel} end={selEnd} unitWord={unitWord} />
 
       <div className="section-title">
         {period === 'week' ? '주간' : '월간'} {METRIC_LABEL[metric]} 추이
