@@ -133,6 +133,8 @@ export interface SetEntry {
   time: number | null;
   done: boolean;
   kind: SetKind;
+  /** 직접 고친 RIR (실제로 몇 개 더 할 수 있었는지). 없으면 자동 추정만 */
+  rir?: number;
 }
 
 export interface WorkoutExercise {

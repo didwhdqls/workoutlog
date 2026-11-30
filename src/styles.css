@@ -1250,3 +1250,48 @@ tr.done .num-in {
 .pr-row:last-of-type {
   border-bottom: none;
 }
+
+/* 추정 RIR */
+.sets tr.rir-row td {
+  padding: 0 4px 6px;
+  border: none;
+  text-align: right;
+}
+.rir-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.rir-chip.pr,
+.rir-chip.limit {
+  background: rgba(242, 169, 59, 0.18);
+  color: var(--warn);
+}
+.rir-chip.hard {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.rir-chip.easy {
+  color: var(--text-3);
+}
+.rir-mark {
+  font-size: 10px;
+  font-weight: 500;
+  opacity: 0.75;
+}
+.rir-pick {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+}
+.rir-pick .chip {
+  justify-content: center;
+  padding: 10px 0;
+  font-weight: 700;
+}

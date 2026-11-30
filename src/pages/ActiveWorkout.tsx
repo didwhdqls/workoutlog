@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { ask, askText } from '../components/Dialog';
 import { ExercisePicker } from '../components/ExercisePicker';
@@ -6,6 +6,8 @@ import { GripChip, gripText, withRo } from '../components/GripPicker';
 import { Icon } from '../components/Icon';
 import { NumInput, TimeInput } from '../components/NumInput';
 import { ReorderSheet } from '../components/ReorderSheet';
+import { RirChip, RirSheet } from '../components/RirSheet';
+import { rirBase, rirOf } from '../lib/rir';
 import { RestPicker } from '../components/RestPicker';
 import { ActionSheet } from '../components/Sheet';
 import { VariantForm } from '../components/VariantForm';
@@ -295,6 +297,14 @@ function ExerciseCard({
   const [pickVariant, setPickVariant] = useState(false);
   const [editVariant, setEditVariant] = useState(false);
   const [setMenuFor, setSetMenuFor] = useState<SetEntry | null>(null);
+  const [rirFor, setRirFor] = useState<string | null>(null);
+  // 추정 RIR 기준 (이 운동을 시작한 시각 이전 기록으로)
+  const startedAt = useStore((s) => s.active?.startedAt ?? null);
+  const rirB = useMemo(
+    () => (track === 'weight' ? rirBase(allWorkouts, entry.exerciseId, entry.variantId, entry.grip, startedAt ?? Date.now()) : null),
+    [track, allWorkouts, entry.exerciseId, entry.variantId, entry.grip, startedAt],
+  );
+  const colCount = 3 + (track === 'weight' ? 1 : 0) + 1;
   const [replacing, setReplacing] = useState(false);
 
   const replaceWith = async (exerciseId: string) => {
@@ -404,8 +414,10 @@ function ExerciseCard({
             // 힌트: 지난번 같은 세트 → 바로 위 세트 → 지난번 마지막 세트
             const phW = p?.weight ?? above?.weight ?? lastPrev?.weight ?? null;
             const phR = p?.reps ?? above?.reps ?? lastPrev?.reps ?? null;
+            const rir = track === 'weight' ? rirOf(rirB, s) : null;
             return (
-              <tr key={s.id} className={s.done ? 'done' : ''}>
+              <Fragment key={s.id}>
+              <tr className={s.done ? 'done' : ''}>
                 <td>
                   <button className={'set-no ' + s.kind} onClick={() => setSetMenuFor(s)} aria-label={`세트 ${labels[i]} 메뉴`}>
                     {s.kind === 'normal' || s.kind === 'warmup' ? labels[i] : KIND_SHORT[s.kind]}
@@ -460,6 +472,14 @@ function ExerciseCard({
                   </button>
                 </td>
               </tr>
+              {rir && (
+                <tr className="rir-row">
+                  <td colSpan={colCount}>
+                    <RirChip r={rir} onClick={() => setRirFor(s.id)} />
+                  </td>
+                </tr>
+              )}
+              </Fragment>
             );
           })}
         </tbody>
@@ -521,6 +541,25 @@ function ExerciseCard({
       {restMenu && (
         <RestPicker value={entry.restSec} onPick={(sec) => a().setEntryRest(entry.id, sec)} onClose={() => setRestMenu(false)} />
       )}
+      {rirFor &&
+        (() => {
+          const s = entry.sets.find((x) => x.id === rirFor);
+          const r = s && rirOf(rirB, s);
+          if (!s || !r) return null;
+          return (
+            <RirSheet
+              set={s}
+              r={r}
+              base={rirB}
+              unit={unit}
+              onPick={(v) => {
+                a().updateSet(entry.id, s.id, { rir: v });
+                setRirFor(null);
+              }}
+              onClose={() => setRirFor(null)}
+            />
+          );
+        })()}
       {setMenuFor && (
         <ActionSheet
           title={`세트 ${labels[entry.sets.indexOf(setMenuFor)] ?? ''}`}
