@@ -1285,13 +1285,19 @@ tr.done .num-in {
   font-weight: 500;
   opacity: 0.75;
 }
-.rir-pick {
+.rpe-pick {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 6px;
 }
-.rir-pick .chip {
+.rpe-pick .chip {
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
-  padding: 10px 0;
-  font-weight: 700;
+  gap: 1px;
+  padding: 8px 4px;
+  line-height: 1.2;
+}
+.rpe-pick .chip b {
+  font-size: 16px;
 }

@@ -553,7 +553,7 @@ function ExerciseCard({
               base={rirB}
               unit={unit}
               onPick={(v) => {
-                a().updateSet(entry.id, s.id, { rir: v });
+                a().updateSet(entry.id, s.id, { rpe: v, rir: undefined });
                 setRirFor(null);
               }}
               onClose={() => setRirFor(null)}

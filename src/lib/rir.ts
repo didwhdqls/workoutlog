@@ -6,7 +6,7 @@ import { ASSISTED, e1rm } from './stats';
  * 1) 기준: 그 기구·그립으로 한 최근 8주 기록의 최고 추정 1RM (12회 이하 세트만, 이번 운동 제외)
  * 2) 이 무게의 예상 최대 횟수 = 30 × (기준 1RM ÷ 무게 − 1)  (화면의 1RM과 같은 Epley 식)
  * 3) RIR = 예상 최대 횟수 − 실제 횟수 + 보정
- * 4) 보정: 사용자가 직접 고친 RIR과 그때의 추정이 평균적으로 얼마나 달랐는지 (기구별, 최근 8개)
+ * 4) 보정: 사용자가 입력한 체감 RPE(→ RIR = 10 − RPE)와 그때의 추정이 평균적으로 얼마나 달랐는지 (기구별, 최근 8개)
  */
 const DAY = 86400000;
 export const RIR_WINDOW_DAYS = 56;
@@ -14,6 +14,9 @@ export const RIR_MIN_SESSIONS = 3;
 const MAX_REF_REPS = 12;
 const MAX_REPS = 15;
 const MAX_CORRECTIONS = 8;
+
+/** 체감으로 입력한 RIR (RPE 우선, 예전 직접 RIR도 읽음) */
+export const feltRir = (s: SetEntry): number | null => (s.rpe != null ? Math.max(0, 10 - s.rpe) : s.rir != null ? s.rir : null);
 
 const sameGrip = (a?: Grip | null, b?: Grip | null) => (a ?? null) === (b ?? null);
 
@@ -73,10 +76,11 @@ export function rirBase(
     for (const x of w.exercises) {
       if (x.variantId !== variantId || !sameGrip(x.grip, grip)) continue;
       for (const s of x.sets) {
-        if (s.rir == null || !s.done || !s.weight || !s.reps) continue;
+        const felt = feltRir(s);
+        if (felt == null || !s.done || !s.weight || !s.reps) continue;
         const ref = reference(workouts, variantId, grip, w.startedAt).best;
         if (!ref) continue;
-        diffs.push(s.rir - rawRir(ref.e, s.weight, s.reps));
+        diffs.push(felt - rawRir(ref.e, s.weight, s.reps));
         if (diffs.length >= MAX_CORRECTIONS) break outer;
       }
     }
@@ -96,8 +100,10 @@ export const RIR_BAND_LABEL: Record<RirBand, string> = {
 };
 
 export interface RirResult {
-  /** 표시할 RIR (0 이상 정수). 무게가 너무 가벼우면 null */
+  /** 표시할 RIR (0 이상, 체감 입력이면 0.5 단위). 무게가 너무 가벼우면 null */
   rir: number | null;
+  /** 입력한 체감 RPE */
+  rpe?: number;
   band: RirBand;
   /** 직접 고친 값인지 */
   manual: boolean;
@@ -105,17 +111,19 @@ export interface RirResult {
   raw: number | null;
 }
 
-export const bandOf = (rir: number): RirBand => (rir <= 0 ? 'limit' : rir <= 2 ? 'hard' : rir <= 4 ? 'moderate' : 'easy');
+export const bandOf = (rir: number): RirBand => (rir < 0.5 ? 'limit' : rir <= 2 ? 'hard' : rir <= 4 ? 'moderate' : 'easy');
 
 /** 세트 하나의 RIR. 추정할 수 없는 세트면 null */
 export function rirOf(base: RirBase | null, s: SetEntry): RirResult | null {
   if (!s.done || s.kind === 'warmup') return null;
-  if (s.rir != null) return { rir: s.rir, band: bandOf(s.rir), manual: true, raw: base && s.weight && s.reps ? rawRir(base.e1rm, s.weight, s.reps) : null };
+  const felt = feltRir(s);
+  if (felt != null)
+    return { rir: felt, rpe: s.rpe, band: bandOf(felt), manual: true, raw: base && s.weight && s.reps ? rawRir(base.e1rm, s.weight, s.reps) : null };
   if (!base || !s.weight || !s.reps || s.reps > MAX_REPS) return null;
   if (s.weight < base.e1rm * 0.5) return { rir: null, band: 'easy', manual: false, raw: null };
   const raw = rawRir(base.e1rm, s.weight, s.reps);
   const adj = raw + base.offset;
   if (adj < -0.5) return { rir: 0, band: 'pr', manual: false, raw };
-  const rir = Math.max(0, Math.round(adj));
+  const rir = Math.max(0, Math.round(adj * 2) / 2);
   return { rir, band: bandOf(rir), manual: false, raw };
 }

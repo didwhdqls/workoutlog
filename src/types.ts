@@ -133,7 +133,9 @@ export interface SetEntry {
   time: number | null;
   done: boolean;
   kind: SetKind;
-  /** 직접 고친 RIR (실제로 몇 개 더 할 수 있었는지). 없으면 자동 추정만 */
+  /** 체감 RPE (6~10, 0.5 단위). 있으면 RIR = 10 − RPE 로 씀 */
+  rpe?: number;
+  /** (예전 방식) 직접 고친 RIR. rpe가 있으면 무시 */
   rir?: number;
 }
 

@@ -5,6 +5,8 @@ import { Icon } from '../components/Icon';
 import { ReviewCard, reviewSummary } from '../components/ReviewCard';
 import { WhenSheet } from '../components/WhenSheet';
 import { BodyMap } from '../components/BodyMap';
+import { RirChip, RirSheet } from '../components/RirSheet';
+import { rirBase, rirOf, type RirBase } from '../lib/rir';
 import { fatigueAt } from '../lib/fatigue';
 import { findPRs, fmtVolume, latestBodyweight, workoutSetCount, workoutVolumeKg } from '../lib/stats';
 import { dayKey, dayLabel, parseDayKey, workoutsByDay } from '../lib/calendar';
@@ -219,6 +221,16 @@ export function WorkoutDetail() {
   const w = workouts.find((x) => x.id === id);
 
   const prs = useMemo(() => (w ? findPRs(w, workouts, maps.tracks) : new Map<string, string[]>()), [w, workouts, maps.tracks]);
+  // 운동별 추정 RIR 기준 (이 운동 전 기록으로)
+  const rirBases = useMemo(() => {
+    const m = new Map<string, RirBase | null>();
+    if (!w) return m;
+    for (const e of w.exercises)
+      m.set(e.id, maps.tracks[e.exerciseId] === 'weight' ? rirBase(workouts, e.exerciseId, e.variantId, e.grip, w.startedAt) : null);
+    return m;
+  }, [w, workouts, maps.tracks]);
+  const updateWorkout = useStore((s) => s.updateWorkout);
+  const [rirFor, setRirFor] = useState<{ entryId: string; setId: string } | null>(null);
   // 이 운동을 마친 직후의 부위별 피로도 (그 전 사흘 안의 운동도 남은 만큼 반영)
   const fatigue = useMemo(() => (w ? fatigueAt(workouts, maps.ex, w.endedAt ?? w.startedAt) : null), [w, workouts, maps.ex]);
   if (!w) return <div className="empty">기록을 찾을 수 없어요.</div>;
@@ -312,6 +324,14 @@ export function WorkoutDetail() {
                         <Icon name="trophy" size={12} /> {l}
                       </span>
                     ))}
+                    {(() => {
+                      const r = maps.tracks[e.exerciseId] === 'weight' ? rirOf(rirBases.get(e.id) ?? null, s) : null;
+                      return r ? (
+                        <span style={{ marginLeft: 'auto' }}>
+                          <RirChip r={r} onClick={() => setRirFor({ entryId: e.id, setId: s.id })} />
+                        </span>
+                      ) : null;
+                    })()}
                   </div>
                 ))}
               </div>
@@ -320,6 +340,33 @@ export function WorkoutDetail() {
           );
         })}
       </div>
+
+      {rirFor &&
+        (() => {
+          const e = w.exercises.find((x) => x.id === rirFor.entryId);
+          const s = e?.sets.find((x) => x.id === rirFor.setId);
+          const base = e ? (rirBases.get(e.id) ?? null) : null;
+          const r = s ? rirOf(base, s) : null;
+          if (!e || !s || !r) return null;
+          return (
+            <RirSheet
+              set={s}
+              r={r}
+              base={base}
+              unit={(e.variantId ? maps.v.get(e.variantId)?.unit : undefined) ?? 'kg'}
+              onPick={(v) => {
+                updateWorkout({
+                  ...w,
+                  exercises: w.exercises.map((x) =>
+                    x.id !== e.id ? x : { ...x, sets: x.sets.map((y) => (y.id !== s.id ? y : { ...y, rpe: v, rir: undefined })) },
+                  ),
+                });
+                setRirFor(null);
+              }}
+              onClose={() => setRirFor(null)}
+            />
+          );
+        })()}
 
       {!justDone && <ReviewCard w={w} />}
 

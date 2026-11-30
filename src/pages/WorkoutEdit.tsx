@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ask, notify } from '../components/Dialog';
 import { ExercisePicker } from '../components/ExercisePicker';
@@ -6,6 +6,8 @@ import { GripChip } from '../components/GripPicker';
 import { Icon } from '../components/Icon';
 import { NumInput, TimeInput } from '../components/NumInput';
 import { ReorderSheet } from '../components/ReorderSheet';
+import { RirChip, RirSheet } from '../components/RirSheet';
+import { rirBase, rirOf } from '../lib/rir';
 import { ActionSheet } from '../components/Sheet';
 import { VariantPicker } from '../components/VariantPicker';
 import { UnitSwitch, convertSets } from '../components/UnitSwitch';
@@ -60,7 +62,7 @@ function Editor({ original }: { original: Workout }) {
     const startedAt = fromInputs(date, start);
     let endedAt = fromInputs(date, end);
     if (endedAt < startedAt) endedAt += 24 * 3600 * 1000; // 자정을 넘긴 운동
-    updateWorkout({ ...draft, name: draft.name.trim() || original.name, startedAt, endedAt, exercises });
+    updateWorkout({ ...draft, name: (draft.name ?? '').trim() || original.name || '운동', startedAt, endedAt, exercises });
     navigate(`/history/${original.id}`, { replace: true });
   };
 
@@ -148,6 +150,7 @@ function Editor({ original }: { original: Workout }) {
           <EditCard
             key={e.id}
             entry={e}
+            at={draft.startedAt}
             gymId={draft.gymId}
             onChange={(fn) => updateEntry(e.id, fn)}
             onUnitConverted={(vid, from, to) =>
@@ -211,12 +214,15 @@ function Editor({ original }: { original: Workout }) {
 
 function EditCard({
   entry,
+  at,
   gymId,
   onChange,
   onUnitConverted,
   onRemove,
 }: {
   entry: WorkoutExercise;
+  /** 이 운동 시각 (추정 RIR은 이보다 앞선 기록으로) */
+  at: number;
   gymId: string | null;
   onChange: (fn: (e: WorkoutExercise) => WorkoutExercise) => void;
   onUnitConverted: (variantId: string, from: WeightUnit, to: WeightUnit) => void;
@@ -233,6 +239,13 @@ function EditCard({
   const [pickVariant, setPickVariant] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const [setMenuFor, setSetMenuFor] = useState<SetEntry | null>(null);
+  const [rirFor, setRirFor] = useState<string | null>(null);
+  const workouts = useStore((s) => s.workouts);
+  const rirB = useMemo(
+    () => (track === 'weight' ? rirBase(workouts, entry.exerciseId, entry.variantId, entry.grip, at) : null),
+    [track, workouts, entry.exerciseId, entry.variantId, entry.grip, at],
+  );
+  const colCount = 2 + (track === 'weight' ? 1 : 0) + 1;
 
   let n = 0;
   const labels = entry.sets.map((s) => (s.kind === 'warmup' ? 'W' : String(++n)));
@@ -286,8 +299,11 @@ function EditCard({
           </tr>
         </thead>
         <tbody>
-          {entry.sets.map((s, i) => (
-            <tr key={s.id}>
+          {entry.sets.map((s, i) => {
+            const rir = track === 'weight' ? rirOf(rirB, s) : null;
+            return (
+            <Fragment key={s.id}>
+            <tr>
               <td>
                 <button className={'set-no ' + s.kind} onClick={() => setSetMenuFor(s)} aria-label={`세트 ${labels[i]} 메뉴`}>
                   {s.kind === 'normal' || s.kind === 'warmup' ? labels[i] : KIND_SHORT[s.kind]}
@@ -318,7 +334,16 @@ function EditCard({
                 </button>
               </td>
             </tr>
-          ))}
+            {rir && (
+              <tr className="rir-row">
+                <td colSpan={colCount}>
+                  <RirChip r={rir} onClick={() => setRirFor(s.id)} />
+                </td>
+              </tr>
+            )}
+            </Fragment>
+            );
+          })}
         </tbody>
       </table>
 
@@ -335,6 +360,25 @@ function EditCard({
         </button>
       </div>
 
+      {rirFor &&
+        (() => {
+          const s = entry.sets.find((x) => x.id === rirFor);
+          const r = s && rirOf(rirB, s);
+          if (!s || !r) return null;
+          return (
+            <RirSheet
+              set={s}
+              r={r}
+              base={rirB}
+              unit={variant?.unit ?? 'kg'}
+              onPick={(v) => {
+                updSet(s.id, { rpe: v, rir: undefined });
+                setRirFor(null);
+              }}
+              onClose={() => setRirFor(null)}
+            />
+          );
+        })()}
       {menu && (
         <ActionSheet
           title={exercise?.name ?? ''}
