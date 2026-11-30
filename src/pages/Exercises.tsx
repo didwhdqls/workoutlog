@@ -7,7 +7,7 @@ import { userAliases } from '../lib/search';
 import { Icon } from '../components/Icon';
 import { LineChart, type Point } from '../components/LineChart';
 import { VariantForm } from '../components/VariantForm';
-import { loadFactor, summarizeVariant, topSet, variantSessions, type VariantSummary } from '../lib/stats';
+import { e5rmFrom, loadFactor, statTrack, summarizeVariant, topSet, variantSessions, type VariantSummary } from '../lib/stats';
 import { fmtDate, fmtDuration, fmtNum, fmtSet, fmtShortDate, unitLabel, variantDetail, variantTitle } from '../lib/util';
 import { useMaps, useStore } from '../store';
 import { GRIP_LABEL, type Grip, type MuscleGroup, type Variant } from '../types';
@@ -97,7 +97,7 @@ export function ExerciseDetail() {
   const [showUnused, setShowUnused] = useState(false);
 
   const rows = useMemo(() => {
-    const track = exercise?.track ?? 'weight';
+    const track = statTrack(id, exercise?.track ?? 'weight');
     return allVariants
       .filter((v) => v.exerciseId === id)
       .map((v) => ({ v, sum: summarizeVariant(variantSessions(workouts, v.id), track) }));
@@ -144,7 +144,7 @@ export function ExerciseDetail() {
       ) : (
         <>
           {used.map((r) => (
-            <VariantCard key={r.v.id} v={r.v} sum={r.sum} track={exercise.track} max={maxByUnit.get(r.v.unit)} gymName={gyms.find((g) => g.id === r.v.gymId)?.name} />
+            <VariantCard key={r.v.id} v={r.v} sum={r.sum} track={statTrack(exercise.id, exercise.track)} max={maxByUnit.get(r.v.unit)} gymName={gyms.find((g) => g.id === r.v.gymId)?.name} />
           ))}
           {used.length > 1 && exercise.track === 'weight' && (
             <p className="tiny faint" style={{ margin: '4px 2px 0' }}>
@@ -257,14 +257,19 @@ function VariantCard({
         <span>{sum.sessions}회 수행</span>
         {sum.lastAt && <span>최근 {fmtShortDate(sum.lastAt)}</span>}
         {sum.lastBest && <span className="tnum">최근 {fmtSet(sum.lastBest, track, v.unit)}</span>}
-        {track === 'weight' && sum.bestE1rm != null && <span className="tnum">1RM≈{Math.round(sum.bestE1rm)}{u}</span>}
+        {track === 'weight' && sum.bestE1rm != null && (
+          <span className="tnum">
+            1RM≈{Math.round(sum.bestE1rm)} · 5RM≈{Math.round(e5rmFrom(sum.bestE1rm))}
+            {u}
+          </span>
+        )}
       </div>
     </Link>
   );
 }
 
 // ─── 기구 상세 ───────────────────────────────────────────────
-type Metric = 'e1rm' | 'max' | 'volume';
+type Metric = 'e1rm' | 'e5rm' | 'max' | 'volume';
 
 export function VariantDetail() {
   const { id = '', vid = '' } = useParams();
@@ -283,7 +288,7 @@ export function VariantDetail() {
     setMemo(variant?.memo ?? '');
   }, [variant?.memo]);
 
-  const track = exercise?.track ?? 'weight';
+  const track = statTrack(id, exercise?.track ?? 'weight');
   // 이 기구로 쓴 그립들 (2가지 이상이면 그립별로 걸러 볼 수 있게)
   const usedGrips = useMemo(() => {
     const set = new Set<Grip | 'default'>();
@@ -312,7 +317,17 @@ export function VariantDetail() {
         let y: number | null;
         if (track === 'reps') y = s.maxReps;
         else if (track === 'time') y = s.maxTime != null ? s.maxTime / 60 : null;
-        else y = metric === 'e1rm' ? s.bestE1rm : metric === 'max' ? s.maxWeight : s.volume;
+        else
+          y =
+            metric === 'e1rm'
+              ? s.bestE1rm
+              : metric === 'e5rm'
+                ? s.bestE1rm != null
+                  ? Math.round(e5rmFrom(s.bestE1rm) * 10) / 10
+                  : null
+                : metric === 'max'
+                  ? s.maxWeight
+                  : s.volume;
         return {
           x: s.date,
           y: y ?? NaN,
@@ -380,18 +395,32 @@ export function VariantDetail() {
         {track === 'weight' ? (
           <>
             <div className="stat">
+              <div className="label">1RM max (추정)</div>
+              <div className="value">
+                {sum.bestE1rm != null ? Math.round(sum.bestE1rm) : '-'}
+                <small>{u}</small>
+              </div>
+              {sum.e1rmFrom && (
+                <div className="foot tnum">
+                  {fmtSet(sum.e1rmFrom.set, track, variant.unit)} · {fmtShortDate(sum.e1rmFrom.date)}
+                </div>
+              )}
+            </div>
+            <div className="stat">
+              <div className="label">5RM max (추정)</div>
+              <div className="value">
+                {sum.bestE1rm != null ? Math.round(e5rmFrom(sum.bestE1rm)) : '-'}
+                <small>{u}</small>
+              </div>
+              {sum.bestE1rm != null && <div className="foot">5회 할 수 있는 무게</div>}
+            </div>
+            <div className="stat">
               <div className="label">최고 무게</div>
               <div className="value">
                 {fmtNum(sum.maxWeight) || '-'}
                 <small>{u}</small>
               </div>
-            </div>
-            <div className="stat">
-              <div className="label">추정 1RM</div>
-              <div className="value">
-                {sum.bestE1rm != null ? Math.round(sum.bestE1rm) : '-'}
-                <small>{u}</small>
-              </div>
+              <div className="foot">실제로 든 무게</div>
             </div>
           </>
         ) : (
@@ -407,7 +436,7 @@ export function VariantDetail() {
             <small>회</small>
           </div>
         </div>
-        <div className="stat">
+        <div className="stat" style={{ gridColumn: '1 / -1' }}>
           <div className="label">최근</div>
           <div className="value" style={{ fontSize: 18 }}>
             {sum.lastAt ? fmtShortDate(sum.lastAt) : '-'}
@@ -423,7 +452,10 @@ export function VariantDetail() {
             {track === 'weight' && (
               <div className="seg" style={{ margin: '0 6px 10px' }}>
                 <button className={metric === 'e1rm' ? 'on' : ''} onClick={() => setMetric('e1rm')}>
-                  추정 1RM
+                  1RM
+                </button>
+                <button className={metric === 'e5rm' ? 'on' : ''} onClick={() => setMetric('e5rm')}>
+                  5RM
                 </button>
                 <button className={metric === 'max' ? 'on' : ''} onClick={() => setMetric('max')}>
                   최고 무게

@@ -26,11 +26,19 @@ export function e1rm(weight: number | null, reps: number | null): number | null 
   return weight * (1 + reps / 30);
 }
 
+/** 추정 1RM → 추정 5RM (같은 Epley 식을 거꾸로: 1RM ÷ (1 + 5/30)) */
+export const e5rmFrom = (oneRm: number) => oneRm / (1 + 5 / 30);
+
 export const isWorkSet = (s: SetEntry) => s.done && s.kind !== 'warmup';
 
 // ─── 볼륨 ────────────────────────────────────────────────────
 /** 무게를 기구가 받쳐 주는(어시스트) 운동: 실제 부하 = 체중 − 보조 무게 */
 export const ASSISTED = new Set(['assisted-pull-up', 'assisted-dip']);
+/**
+ * 기록·통계에서 쓸 기준. 어시스트 운동은 무게(보조)로 실력을 비교하기 어려워
+ * 최고 무게·추정 1RM 없이 횟수로만 봄 (볼륨 계산은 그대로).
+ */
+export const statTrack = (exerciseId: string, track: TrackType): TrackType => (ASSISTED.has(exerciseId) ? 'reps' : track);
 
 /**
  * 한 운동 항목의 세트 볼륨 계산 방법
@@ -230,6 +238,8 @@ export interface VariantSummary {
   maxReps: number | null;
   maxTime: number | null;
   lastBest: SetEntry | null;
+  /** 추정 1RM이 나온 세트와 날짜 */
+  e1rmFrom: { set: SetEntry; date: number } | null;
 }
 
 export function summarizeVariant(sessions: Session[], track: TrackType): VariantSummary {
@@ -243,10 +253,22 @@ export function summarizeVariant(sessions: Session[], track: TrackType): Variant
     maxReps: pick('maxReps'),
     maxTime: pick('maxTime'),
     lastBest: sessions[0] ? topSet(sessions[0].sets, track) : null,
+    e1rmFrom: track === 'weight' ? bestE1rmSet(sessions) : null,
   };
 }
 
 /** 한 세션에서 가장 잘한 세트 */
+function bestE1rmSet(sessions: Session[]): { set: SetEntry; date: number } | null {
+  let out: { set: SetEntry; date: number; e: number } | null = null;
+  for (const s of sessions)
+    for (const x of s.sets) {
+      if (x.kind === 'warmup') continue;
+      const e = e1rm(x.weight, x.reps);
+      if (e != null && (!out || e > out.e)) out = { set: x, date: s.date, e };
+    }
+  return out && { set: out.set, date: out.date };
+}
+
 export function topSet(sets: SetEntry[], track: TrackType): SetEntry | null {
   const work = sets.filter((s) => s.kind !== 'warmup');
   const pool = work.length ? work : sets;
@@ -272,9 +294,9 @@ export function findPRs(workout: Workout, all: Workout[], tracks: Record<string,
     // 신기록은 같은 기구·같은 그립끼리만 비교
     const prior = variantSessions(before, entry.variantId, entry.grip ?? null);
     if (prior.length === 0) continue; // 첫 기록은 PR 로 치지 않음
-    const p = summarizeVariant(prior, tracks[entry.exerciseId] ?? 'weight');
+    const track = statTrack(entry.exerciseId, tracks[entry.exerciseId] ?? 'weight');
+    const p = summarizeVariant(prior, track);
     const work = entry.sets.filter(isWorkSet);
-    const track = tracks[entry.exerciseId] ?? 'weight';
     const best = <T,>(f: (s: SetEntry) => T | null) =>
       work.reduce<SetEntry | null>((a, s) => {
         const v = f(s);
@@ -282,13 +304,7 @@ export function findPRs(workout: Workout, all: Workout[], tracks: Record<string,
         return !a || (v as number) > (f(a) as number) ? s : a;
       }, null);
 
-    if (track === 'weight' && ASSISTED.has(entry.exerciseId)) {
-      // 어시스트 운동은 보조 무게가 낮을수록 잘한 것: 이전보다 적은 보조로 해낸 세트
-      const lifted = (s: SetEntry) => s.kind !== 'warmup' && (s.reps ?? 0) > 0 && s.weight != null;
-      const priorMin = prior.flatMap((x) => x.sets.filter(lifted)).reduce<number | null>((a, s) => (a == null || s.weight! < a ? s.weight! : a), null);
-      const low = work.filter(lifted).reduce<SetEntry | null>((a, s) => (!a || s.weight! < a.weight! ? s : a), null);
-      if (low && priorMin != null && low.weight! < priorMin) add(low.id, '최소 보조');
-    } else if (track === 'weight') {
+    if (track === 'weight') {
       const w = best((s) => ((s.reps ?? 0) > 0 ? s.weight : null));
       if (w && p.maxWeight != null && w.weight! > p.maxWeight) add(w.id, '최고 무게');
       const e = best((s) => e1rm(s.weight, s.reps));
