@@ -44,8 +44,8 @@ export const SUB_LABEL: Record<SubMuscle, string> = {
 
 export const SUBS_BY_GROUP: Record<MuscleGroup, SubMuscle[]> = {
   chest: ['chest', 'upper-chest'],
-  back: ['lats', 'mid-back', 'lower-back'],
-  shoulders: ['front-delt', 'side-delt', 'rear-delt', 'traps'],
+  back: ['lats', 'mid-back', 'traps', 'lower-back'],
+  shoulders: ['front-delt', 'side-delt', 'rear-delt'],
   legs: ['quads', 'hamstrings', 'glutes', 'adductors', 'calves'],
   arms: ['biceps', 'triceps', 'forearms'],
   core: ['abs'],

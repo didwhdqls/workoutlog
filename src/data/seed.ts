@@ -458,7 +458,7 @@ const SPEC: ExSpec[] = [
   },
   { id: 'rear-delt-fly', name: '리어 델트 플라이', muscle: 'shoulders', v: [e('dumbbell'), e('cable'), ...stackAll()] },
   { id: 'face-pull', name: '페이스 풀', muscle: 'shoulders', v: [e('cable')] },
-  { id: 'shrug', name: '슈러그', muscle: 'shoulders', v: [e('barbell'), e('dumbbell'), e('smith')] },
+  { id: 'shrug', name: '슈러그', muscle: 'back', v: [e('barbell'), e('dumbbell'), e('smith')] },
 
   // ── 하체 ──
   { id: 'squat', name: '스쿼트', muscle: 'legs', v: [e('barbell'), e('smith')] },
@@ -587,7 +587,7 @@ const SPEC: ExSpec[] = [
  * v16: 스티프 레그 데드리프트 추가
  * v17: 디클라인 벤치 프레스·디클라인 체스트 프레스 추가
  */
-export const SEED_VERSION = 17;
+export const SEED_VERSION = 18;
 
 /** v4에서 숨긴 T바 로우 브랜드 머신 (기록이 없을 때만 숨김) */
 export const SEED_V4_HIDDEN = ['t-bar-row:m-hammer-plate', 't-bar-row:m-prime-plate', 't-bar-row:m-atlantis-plate'];

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { BarChart } from '../components/BarChart';
 import { Icon } from '../components/Icon';
 import { PRSummary } from '../components/PRSummary';
-import { SUB_LABEL, SUBS_BY_GROUP, type SubMuscle } from '../data/muscles';
+import { SUB_LABEL, SUBS_BY_GROUP } from '../data/muscles';
 import { fmtGuide, GROUP_GUIDE, guideStatus, STATUS_LABEL, SUB_GUIDE, type GuideStatus, type VolumeGuide } from '../data/volumeGuide';
 import { fmtVolume, latestBodyweight } from '../lib/stats';
 import { fmtDurationLong } from '../lib/util';
@@ -30,9 +30,6 @@ const MAIN_GROUPS: MuscleGroup[] = ['chest', 'back', 'shoulders', 'legs', 'arms'
 
 type Metric = 'volume' | 'sets' | 'workouts' | 'time';
 const METRIC_LABEL: Record<Metric, string> = { volume: '볼륨', sets: '세트', workouts: '운동 횟수', time: '운동 시간' };
-
-/** 통계의 부위별 세부 항목에서 숨길 세부 부위 */
-const STATS_HIDDEN_SUBS: SubMuscle[] = ['traps'];
 
 export function Stats() {
   const workouts = useStore((s) => s.workouts);
@@ -356,14 +353,12 @@ function MuscleRow({
   const guide = GROUP_GUIDE[group];
   const subs = SUBS_BY_GROUP[group].map((s) => ({ s, n: bucket?.subs.get(s) ?? 0 })).filter((x) => x.n > 0);
   const unassigned = sets - subs.reduce((t, x) => t + x.n, 0);
-  const shownSubs = subs.filter((x) => !STATS_HIDDEN_SUBS.includes(x.s));
   // "이두 10 · 삼두 8" (세부 부위를 모르는 직접 만든 운동은 "기타")
-  const subText = [...shownSubs.map((x) => `${SUB_LABEL[x.s]} ${x.n}`), ...(subs.length && unassigned > 0 ? [`기타 ${unassigned}`] : [])].join(' · ');
+  const subText = [...subs.map((x) => `${SUB_LABEL[x.s]} ${x.n}`), ...(subs.length && unassigned > 0 ? [`기타 ${unassigned}`] : [])].join(' · ');
   const exercises = bucket ? [...bucket.exercises.entries()].sort((a, b) => b[1].sets - a[1].sets) : [];
   // 펼쳤을 때: 권장량이 있는 세부 부위 (안 한 부위도 보여서 빠진 곳이 보이게)
-  // 승모는 어깨 그룹에 속하지만 통계의 세부 항목에서는 뺌
   const subGuides = SUBS_BY_GROUP[group]
-    .filter((s) => SUB_GUIDE[s] && !STATS_HIDDEN_SUBS.includes(s))
+    .filter((s) => SUB_GUIDE[s])
     .map((s) => ({ s, n: bucket?.subs.get(s) ?? 0, g: SUB_GUIDE[s]! }));
   const expandable = sets > 0 || subGuides.length > 0;
 

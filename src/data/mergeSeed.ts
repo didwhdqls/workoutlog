@@ -37,5 +37,11 @@ export function mergeSeed(state: DataState): DataState {
       ? exercises.map((x) => (x.id === 'machine-t-bar-row' && x.name === '머신 T바 로우' ? { ...x, name: '체스트 서포티드 T바 로우' } : x))
       : exercises;
 
-  return { ...state, exercises: exercisesOut, variants, seedVersion: SEED_VERSION };
+  // v18: 승모를 어깨에서 등으로. 슈러그와 '승모'를 주 부위로 고른 운동은 등 운동으로 옮김
+  const exercisesV18 =
+    (state.seedVersion ?? 0) < 18
+      ? exercisesOut.map((x) => (x.muscle === 'shoulders' && (x.id === 'shrug' || x.sub === 'traps') ? { ...x, muscle: 'back' as const } : x))
+      : exercisesOut;
+
+  return { ...state, exercises: exercisesV18, variants, seedVersion: SEED_VERSION };
 }
