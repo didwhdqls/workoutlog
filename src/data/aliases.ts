@@ -62,6 +62,7 @@ export const EXERCISE_ALIASES: Record<string, string[]> = {
   // 하체
   squat: ['Squat', 'Back Squat', 'Barbell Squat', '백 스쿼트'],
   'leg-press': ['Leg Press', '레프'],
+  'squat-press': ['Squat Press'],
   'hack-squat': ['Hack Squat'],
   'pendulum-squat': ['Pendulum Squat'],
   'leg-extension': ['Leg Extension', '레익'],

@@ -1,5 +1,5 @@
 import type { DataState } from '../store';
-import { buildSeed, SEED_V4_HIDDEN, SEED_VERSION, T_BAR_STAND } from './seed';
+import { buildSeed, SEED_V21_MOVE, SEED_V4_HIDDEN, SEED_VERSION, T_BAR_STAND } from './seed';
 
 /** 기본 카탈로그에 새로 추가된 운동/기구를 기존 사용자 데이터에 합칩니다. (기존 항목은 건드리지 않음) */
 export function mergeSeed(state: DataState): DataState {
@@ -43,5 +43,18 @@ export function mergeSeed(state: DataState): DataState {
       ? exercisesOut.map((x) => (x.muscle === 'shoulders' && (x.id === 'shrug' || x.sub === 'traps') ? { ...x, muscle: 'back' as const } : x))
       : exercisesOut;
 
-  return { ...state, exercises: exercisesV18, variants, seedVersion: SEED_VERSION };
+  // v21: 스쿼트 프레스를 별도 운동으로. 예전 스쿼트 기구(v20)로 남긴 기록·루틴은 새 운동으로 옮기고 예전 기구는 지움
+  let { workouts, routines, active } = state;
+  if ((state.seedVersion ?? 0) < 21) {
+    const moveEntry = <T extends { exerciseId: string; variantId: string | null }>(e: T): T => {
+      const to = e.variantId ? SEED_V21_MOVE[e.variantId] : undefined;
+      return to ? { ...e, exerciseId: 'squat-press', variantId: to } : e;
+    };
+    workouts = workouts.map((w) => ({ ...w, exercises: w.exercises.map(moveEntry) }));
+    routines = routines.map((r) => ({ ...r, items: r.items.map(moveEntry) }));
+    if (active) active = { ...active, exercises: active.exercises.map(moveEntry) };
+    variants = variants.filter((v) => !SEED_V21_MOVE[v.id]);
+  }
+
+  return { ...state, exercises: exercisesV18, variants, workouts, routines, active, seedVersion: SEED_VERSION };
 }

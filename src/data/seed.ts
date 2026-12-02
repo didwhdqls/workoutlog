@@ -473,11 +473,10 @@ const SPEC: ExSpec[] = [
       g('plate', 'V-스쿼트', '-v'),
       g('plate', '벨트 스쿼트', '-belt'),
       ...many('plate', ['hammer', 'panatta', 'gym80', 'atlantis', 'prime', 'newtech', 'arsenal']),
-      // v20: 스쿼트 프레스 (등을 패드에 대고 비스듬히 미는 머신)
-      g('plate', '스쿼트 프레스', '-press'),
-      m('cybex', 'plate', '스쿼트 프레스', '-press'),
     ],
   },
+  // v21: 등을 패드에 대고 비스듬히 미는 머신
+  { id: 'squat-press', name: '스쿼트 프레스', muscle: 'legs', v: [g('plate'), m('cybex', 'plate')] },
   {
     id: 'leg-press',
     name: '레그 프레스',
@@ -603,7 +602,13 @@ const SPEC: ExSpec[] = [
  * v16: 스티프 레그 데드리프트 추가
  * v17: 디클라인 벤치 프레스·디클라인 체스트 프레스 추가
  */
-export const SEED_VERSION = 20;
+export const SEED_VERSION = 21;
+
+/** v21: 스쿼트 기구 → 스쿼트 프레스 운동의 기구 */
+export const SEED_V21_MOVE: Record<string, string> = {
+  'squat:m-generic-plate-press': 'squat-press:m-generic-plate',
+  'squat:m-cybex-plate-press': 'squat-press:m-cybex-plate',
+};
 
 /** v4에서 숨긴 T바 로우 브랜드 머신 (기록이 없을 때만 숨김) */
 export const SEED_V4_HIDDEN = ['t-bar-row:m-hammer-plate', 't-bar-row:m-prime-plate', 't-bar-row:m-atlantis-plate'];
