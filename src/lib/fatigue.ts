@@ -6,6 +6,7 @@ import { isWorkSet } from './stats';
  * 부위별 피로도(회복 상태) 추정.
  * - 운동 하나의 세트는 주 타깃 부위에 1, 함께 쓰이는 보조 부위에 0.5 만큼 피로를 쌓습니다.
  * - 쌓인 피로는 부위마다 정해진 회복 시간에 걸쳐 일정하게 줄어듭니다.
+ * - 한 번에 적게 했으면 회복 시간이 짧아집니다 (2세트 이하면 기본의 절반, 8세트부터 기본).
  * - 큰 근육(가슴·등·대퇴사두·햄스트링·둔근)은 한 번에 아주 많이 했으면 회복 시간이 최대 96시간까지 늘어납니다.
  * 근거가 정밀한 모델은 아니고, "어디를 최근에 얼마나 썼나"를 한눈에 보기 위한 어림값입니다.
  */
@@ -40,9 +41,21 @@ const HEAVY_FROM = 10;
 const HEAVY_FULL = 16;
 export const HEAVY_MAX_HOURS = 96;
 
+/**
+ * 저볼륨 단축: 한 운동에서 그 부위에 쌓인 세트(보조 0.5 포함)가
+ * 2세트 이하면 기본 회복 시간의 절반, 8세트 이상이면 기본, 그 사이는 비례.
+ * (예: 가슴 4세트 → 48시간, 6세트 → 60시간)
+ */
+const LIGHT_TO = 2;
+const LIGHT_FULL = 8;
+
 /** 한 번의 운동에서 그 부위에 amount세트를 했을 때 회복 시간 */
 export function hitRecoveryHours(sub: SubMuscle, amount: number): number {
   const base = RECOVERY_HOURS[sub];
+  if (amount < LIGHT_FULL) {
+    const k = Math.max(0, (amount - LIGHT_TO) / (LIGHT_FULL - LIGHT_TO));
+    return Math.round(base * (0.5 + 0.5 * k));
+  }
   if (!HEAVY_BIG.includes(sub) || amount <= HEAVY_FROM) return base;
   const k = Math.min(1, (amount - HEAVY_FROM) / (HEAVY_FULL - HEAVY_FROM));
   return Math.round(base + (HEAVY_MAX_HOURS - base) * k);
