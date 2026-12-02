@@ -112,6 +112,18 @@ const hide = (v: VSpec): VSpec => ({ ...v, hidden: true });
 const STACK_BRANDS: BrandKey[] = ['lf', 'tg', 'cybex', 'matrix', 'panatta', 'newtech', 'prime', 'atlantis', 'hoist', 'precor'];
 const stackAll = (...extra: VSpec[]) => [...STACK_BRANDS.map((b) => m(b, 'stack')), ...extra];
 
+const LEG_PRESS_V: VSpec[] = [
+  g('plate', '45도'),
+  m('hammer', 'plate'),
+  m('lf', 'stack'),
+  m('tg', 'stack'),
+  m('cybex', 'stack'),
+  m('panatta', 'plate'),
+  m('newtech', 'plate'),
+  ...many('plate', ['prime', 'atlantis', 'watson', 'gymleco', 'gym80', 'arsenal']),
+];
+const SQUAT_PRESS_V: VSpec[] = [g('plate'), m('cybex', 'plate')];
+
 interface ExSpec {
   id: string;
   name: string;
@@ -476,22 +488,12 @@ const SPEC: ExSpec[] = [
     ],
   },
   // v21: 등을 패드에 대고 비스듬히 미는 머신
-  { id: 'squat-press', name: '스쿼트 프레스', muscle: 'legs', v: [g('plate'), m('cybex', 'plate')] },
-  {
-    id: 'leg-press',
-    name: '레그 프레스',
-    muscle: 'legs',
-    v: [
-      g('plate', '45도'),
-      m('hammer', 'plate'),
-      m('lf', 'stack'),
-      m('tg', 'stack'),
-      m('cybex', 'stack'),
-      m('panatta', 'plate'),
-      m('newtech', 'plate'),
-      ...many('plate', ['prime', 'atlantis', 'watson', 'gymleco', 'gym80', 'arsenal']),
-    ],
-  },
+  { id: 'squat-press', name: '스쿼트 프레스', muscle: 'legs', v: SQUAT_PRESS_V },
+  // v22: 한 다리씩 하는 스쿼트 프레스 (원레그 레그 프레스와 같은 기준)
+  { id: 'one-leg-squat-press', name: '원레그 스쿼트 프레스', muscle: 'legs', v: SQUAT_PRESS_V },
+  { id: 'leg-press', name: '레그 프레스', muscle: 'legs', v: LEG_PRESS_V },
+  // v22: 한 다리씩 하는 레그 프레스. 기구에 끼운 무게 그대로(한 다리가 미는 무게) 적고, 볼륨은 양쪽 합쳐 ×2
+  { id: 'one-leg-press', name: '원레그 레그 프레스', muscle: 'legs', v: LEG_PRESS_V },
   {
     id: 'hack-squat',
     name: '핵 스쿼트',
@@ -601,8 +603,13 @@ const SPEC: ExSpec[] = [
  * v15: 리버스 컬 추가
  * v16: 스티프 레그 데드리프트 추가
  * v17: 디클라인 벤치 프레스·디클라인 체스트 프레스 추가
+ * v18: 승모(슈러그)를 어깨에서 등으로
+ * v19: 스쿼트에 머신 추가
+ * v20: 스쿼트에 스쿼트 프레스 기구 (v21에서 별도 운동으로 옮김)
+ * v21: 스쿼트 프레스 추가
+ * v22: 원레그 레그 프레스·원레그 스쿼트 프레스 추가
  */
-export const SEED_VERSION = 21;
+export const SEED_VERSION = 22;
 
 /** v21: 스쿼트 기구 → 스쿼트 프레스 운동의 기구 */
 export const SEED_V21_MOVE: Record<string, string> = {

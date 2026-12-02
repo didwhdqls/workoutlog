@@ -97,6 +97,8 @@ const SEED_SUB: Record<string, SubMuscle> = {
 
   squat: 'quads',
   'squat-press': 'quads',
+  'one-leg-press': 'quads',
+  'one-leg-squat-press': 'quads',
   'leg-press': 'quads',
   'hack-squat': 'quads',
   'pendulum-squat': 'quads',
