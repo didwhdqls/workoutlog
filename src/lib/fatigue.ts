@@ -6,7 +6,7 @@ import { isWorkSet } from './stats';
  * 부위별 피로도(회복 상태) 추정.
  * - 운동 하나의 세트는 주 타깃 부위에 1, 함께 쓰이는 보조 부위에 0.5 만큼 피로를 쌓습니다.
  * - 쌓인 피로는 부위마다 정해진 회복 시간에 걸쳐 일정하게 줄어듭니다.
- * - 하체 큰 근육(대퇴사두·햄스트링·둔근)은 한 번에 아주 많이 했으면 회복 시간이 최대 96시간까지 늘어납니다.
+ * - 큰 근육(가슴·등·대퇴사두·햄스트링·둔근)은 한 번에 아주 많이 했으면 회복 시간이 최대 96시간까지 늘어납니다.
  * 근거가 정밀한 모델은 아니고, "어디를 최근에 얼마나 썼나"를 한눈에 보기 위한 어림값입니다.
  */
 
@@ -32,10 +32,10 @@ export const RECOVERY_HOURS: Record<SubMuscle, number> = {
   abs: 24,
 };
 /**
- * 하체 큰 근육의 고볼륨 연장: 한 운동에서 그 부위에 쌓인 세트(보조 0.5 포함)가
+ * 큰 근육의 고볼륨 연장: 한 운동에서 그 부위에 쌓인 세트(보조 0.5 포함)가
  * 10세트 이하면 기본 72시간, 16세트 이상이면 96시간, 그 사이는 비례해서 늘어남.
  */
-const HEAVY_LEG: SubMuscle[] = ['quads', 'hamstrings', 'glutes'];
+const HEAVY_BIG: SubMuscle[] = ['chest', 'upper-chest', 'lats', 'mid-back', 'quads', 'hamstrings', 'glutes'];
 const HEAVY_FROM = 10;
 const HEAVY_FULL = 16;
 export const HEAVY_MAX_HOURS = 96;
@@ -43,7 +43,7 @@ export const HEAVY_MAX_HOURS = 96;
 /** 한 번의 운동에서 그 부위에 amount세트를 했을 때 회복 시간 */
 export function hitRecoveryHours(sub: SubMuscle, amount: number): number {
   const base = RECOVERY_HOURS[sub];
-  if (!HEAVY_LEG.includes(sub) || amount <= HEAVY_FROM) return base;
+  if (!HEAVY_BIG.includes(sub) || amount <= HEAVY_FROM) return base;
   const k = Math.min(1, (amount - HEAVY_FROM) / (HEAVY_FULL - HEAVY_FROM));
   return Math.round(base + (HEAVY_MAX_HOURS - base) * k);
 }
@@ -118,6 +118,9 @@ export function exerciseLoad(x: Exercise | undefined): Map<SubMuscle, number> {
   for (const s of secondaryOf(x)) if (!out.has(s)) out.set(s, 0.5);
   return out;
 }
+
+/** 회복 추정 화면에 붙이는 안내문 */
+export const RECOVERY_NOTE = '회복 상태는 최근 기록의 세트 수로 계산한 단순 추정치예요. 수면·식사·운동 강도·컨디션에 따라 사람마다 차이가 클 수 있어요.';
 
 export type FatigueLevel = 0 | 1 | 2 | 3;
 export const LEVEL_LABEL: Record<FatigueLevel, string> = { 0: '회복됨', 1: '조금 피로', 2: '피로', 3: '많이 피로' };

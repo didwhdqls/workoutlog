@@ -8,6 +8,7 @@ import { ActiveTime, ActiveWorkout } from './pages/ActiveWorkout';
 import { ExerciseDetail, Library, VariantDetail } from './pages/Exercises';
 import { History, WorkoutDetail } from './pages/History';
 import { Home } from './pages/Home';
+import { ProgramEdit, Programs } from './pages/Programs';
 import { RoutineEdit, Routines } from './pages/Routines';
 import { Settings } from './pages/Settings';
 import { Stats } from './pages/Stats';
@@ -46,6 +47,8 @@ function Shell() {
         <Route path="/workout" element={<ActiveWorkout />} />
         <Route path="/routines" element={<Routines />} />
         <Route path="/routines/:id" element={<RoutineEdit />} />
+        <Route path="/programs" element={<Programs />} />
+        <Route path="/programs/:id" element={<ProgramEdit />} />
         <Route path="/exercises" element={<Library />} />
         <Route path="/exercises/:id" element={<ExerciseDetail />} />
         <Route path="/exercises/:id/v/:vid" element={<VariantDetail />} />
@@ -79,7 +82,13 @@ function Shell() {
         <nav className="tabbar">
           <div className="tabbar-inner">
             {TABS.map((t) => (
-              <NavLink key={t.to} to={t.to} end={t.to === '/'}>
+              <NavLink
+                key={t.to}
+                to={t.to}
+                end={t.to === '/'}
+                // 프로그램 화면도 '루틴' 탭 안에 있음
+                className={({ isActive }) => (isActive || (t.to === '/routines' && location.pathname.startsWith('/programs')) ? 'active' : '')}
+              >
                 <Icon name={t.icon} size={23} />
                 {t.label}
               </NavLink>

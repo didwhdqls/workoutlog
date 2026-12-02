@@ -10,6 +10,7 @@ import type {
   Exercise,
   Grip,
   Gym,
+  Program,
   RestTimer,
   Routine,
   RoutineItem,
@@ -27,6 +28,8 @@ export interface DataState {
   variants: Variant[];
   gyms: Gym[];
   routines: Routine[];
+  /** 순환 프로그램 (루틴을 날짜 칸에 배치) */
+  programs: Program[];
   /** 완료된 운동. 최신순 */
   workouts: Workout[];
   active: Workout | null;
@@ -51,6 +54,9 @@ interface Actions {
   saveRoutine: (r: Routine) => void;
   deleteRoutine: (id: string) => void;
   routineFromWorkout: (workoutId: string, name: string) => string;
+  // 프로그램
+  saveProgram: (p: Program) => void;
+  deleteProgram: (id: string) => void;
   // 진행 중 운동
   /** at: 지난 날짜로 기록할 때 시작·끝 시각. 없으면 지금부터 타이머 */
   startWorkout: (opts?: { routineId?: string; copyOf?: string; at?: { startedAt: number; endedAt: number } }) => void;
@@ -105,6 +111,7 @@ function initialState(): DataState {
     variants: seed.variants,
     gyms: [],
     routines: [],
+    programs: [],
     workouts: [],
     active: null,
     rest: null,
@@ -218,6 +225,20 @@ export const useStore = create<Store>()(
         deleteRoutine: (id) =>
           set((s) => {
             s.routines = s.routines.filter((r) => r.id !== id);
+            // 프로그램에서 이 루틴을 쓰던 칸은 휴식으로
+            for (const p of s.programs ?? []) p.days = p.days.map((d) => (d === id ? null : d));
+          }),
+        // ── 프로그램 ──
+        saveProgram: (p) =>
+          set((s) => {
+            if (!s.programs) s.programs = [];
+            const i = s.programs.findIndex((x) => x.id === p.id);
+            if (i >= 0) s.programs[i] = p;
+            else s.programs.unshift(p);
+          }),
+        deleteProgram: (id) =>
+          set((s) => {
+            s.programs = (s.programs ?? []).filter((p) => p.id !== id);
           }),
         routineFromWorkout: (workoutId, name) => {
           const w = get().workouts.find((x) => x.id === workoutId);
@@ -523,6 +544,7 @@ export const useStore = create<Store>()(
         variants: s.variants,
         gyms: s.gyms,
         routines: s.routines,
+        programs: s.programs,
         workouts: s.workouts,
         active: s.active,
         rest: s.rest,
@@ -548,6 +570,7 @@ export function exportData(): string {
     variants: s.variants,
     gyms: s.gyms,
     routines: s.routines,
+    programs: s.programs,
     workouts: s.workouts,
     active: s.active,
     rest: null,

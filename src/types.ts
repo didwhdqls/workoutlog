@@ -203,6 +203,14 @@ export interface Routine {
   lastUsedAt?: number;
 }
 
+/** 순환 프로그램: 날짜 칸마다 루틴 하나 또는 휴식(null). 칸 수 = 사이클 일수 (7이면 주간) */
+export interface Program {
+  id: string;
+  name: string;
+  days: (string | null)[];
+  createdAt: number;
+}
+
 export interface Settings {
   defaultRestSec: number;
   sound: boolean;

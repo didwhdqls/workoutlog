@@ -13,7 +13,7 @@ import { ActiveTime } from './ActiveWorkout';
 import { WhenSheet } from '../components/WhenSheet';
 import { RoutineLine } from '../components/RoutineSummary';
 import { BodyMap, FatigueList } from '../components/BodyMap';
-import { fatigueAt } from '../lib/fatigue';
+import { RECOVERY_NOTE, fatigueAt } from '../lib/fatigue';
 import { WorkoutCard } from './History';
 
 export function Home() {
@@ -191,6 +191,9 @@ export function Home() {
               </div>
             )}
             {anyFatigue && showFatigueList && <FatigueList fatigue={fatigue} />}
+            <p className="tiny faint" style={{ margin: '10px 0 0', textAlign: 'center' }}>
+              {RECOVERY_NOTE}
+            </p>
           </div>
         </>
       )}

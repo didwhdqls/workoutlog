@@ -1,0 +1,450 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { LEVEL_COLOR } from '../components/BodyMap';
+import { ask } from '../components/Dialog';
+import { Icon } from '../components/Icon';
+import { RoutineLine } from '../components/RoutineSummary';
+import { ActionSheet } from '../components/Sheet';
+import { SUB_LABEL } from '../data/muscles';
+import {
+  PROGRAM_MAX_DAYS,
+  PROGRAM_MIN_DAYS,
+  RECOVERY_STATUS_LABEL,
+  analyzeProgram,
+  dayLabel,
+  fmtSets,
+  levelOfResidual,
+  type ProgramAnalysis,
+  type RecoveryIssue,
+} from '../lib/program';
+import { uid } from '../lib/util';
+import { useMaps, useStore } from '../store';
+import type { MuscleGroup, Program, Routine } from '../types';
+import { MuscleRow } from './Stats';
+
+const MAIN_GROUPS: MuscleGroup[] = ['chest', 'back', 'shoulders', 'legs', 'arms', 'core'];
+const STATUS_COLOR = { ok: 'var(--text-3)', tight: LEVEL_COLOR[1], short: LEVEL_COLOR[3] };
+const PROGRAM_NOTE =
+  '회복 점검은 계획한 세트 수로 계산한 단순 추정치예요. 하루 간격(24시간)으로 같은 시각에 운동한다고 보고 계산하며, 수면·식사·운동 강도·컨디션에 따라 실제 회복은 사람마다 차이가 클 수 있어요.';
+
+/** 루틴 / 프로그램 전환 */
+export function RoutineTabs({ cur }: { cur: 'routines' | 'programs' }) {
+  const navigate = useNavigate();
+  return (
+    <div className="seg" style={{ marginBottom: 14 }}>
+      <button className={cur === 'routines' ? 'on' : ''} onClick={() => navigate('/routines', { replace: true })}>
+        루틴
+      </button>
+      <button className={cur === 'programs' ? 'on' : ''} onClick={() => navigate('/programs', { replace: true })}>
+        프로그램
+      </button>
+    </div>
+  );
+}
+
+function useRoutineMap() {
+  const routines = useStore((s) => s.routines);
+  return useMemo(() => new Map(routines.map((r) => [r.id, r])), [routines]);
+}
+
+function useAnalysis(p: Program): ProgramAnalysis {
+  const maps = useMaps();
+  const routines = useRoutineMap();
+  return useMemo(() => analyzeProgram(p, routines, maps.ex), [p, routines, maps.ex]);
+}
+
+/** "부족 1 · 빠듯 2" / "회복 문제 없음" */
+function IssueSummary({ a }: { a: ProgramAnalysis }) {
+  const short = a.issues.filter((x) => x.status === 'short').length;
+  const tight = a.issues.filter((x) => x.status === 'tight').length;
+  if (!a.trainingDays) return <span className="faint">루틴을 배치해 보세요</span>;
+  if (!short && !tight) return <span>회복 문제 없음</span>;
+  return (
+    <span>
+      회복{' '}
+      {short > 0 && <b style={{ color: STATUS_COLOR.short }}>부족 {short}</b>}
+      {short > 0 && tight > 0 && ' · '}
+      {tight > 0 && <b style={{ color: STATUS_COLOR.tight }}>빠듯 {tight}</b>}
+    </span>
+  );
+}
+
+function DayStrip({ p, routines, weekStart }: { p: Program; routines: Map<string, Routine>; weekStart: 0 | 1 }) {
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: `repeat(${p.days.length}, 1fr)`, gap: 3, marginTop: 8 }}>
+      {p.days.map((id, i) => {
+        const r = id ? routines.get(id) : undefined;
+        return (
+          <div key={i} style={{ textAlign: 'center', minWidth: 0 }}>
+            <div className="tiny faint">{dayLabel(i, p.days.length, weekStart, true)}</div>
+            <div
+              className="tiny ellipsis"
+              style={{
+                marginTop: 2,
+                padding: '4px 2px',
+                borderRadius: 6,
+                fontWeight: 700,
+                background: r ? 'var(--accent-soft)' : 'var(--surface-2)',
+                color: r ? 'var(--text)' : 'var(--text-3)',
+              }}
+            >
+              {r ? r.name : '휴식'}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function Programs() {
+  const programs = useStore((s) => s.programs ?? []);
+  const weekStart = useStore((s) => s.settings.weekStart);
+  const routines = useRoutineMap();
+
+  return (
+    <div className="page">
+      <div className="page-head">
+        <h1>루틴</h1>
+        <Link to="/programs/new" className="btn primary sm">
+          <Icon name="plus" size={16} /> 새 프로그램
+        </Link>
+      </div>
+      <RoutineTabs cur="programs" />
+      {programs.length === 0 && (
+        <div className="empty">
+          프로그램이 없어요.
+          <br />
+          만들어 둔 루틴을 날짜 칸에 배치해 PPL×2, PPL·휴식·UL 같은 순환 프로그램을 짜고
+          <br />
+          주당 볼륨과 부위별 회복이 맞는지 미리 점검해 보세요.
+        </div>
+      )}
+      {programs.map((p) => (
+        <ProgramCard key={p.id} p={p} routines={routines} weekStart={weekStart} />
+      ))}
+    </div>
+  );
+}
+
+function ProgramCard({ p, routines, weekStart }: { p: Program; routines: Map<string, Routine>; weekStart: 0 | 1 }) {
+  const a = useAnalysis(p);
+  return (
+    <Link to={`/programs/${p.id}`} className="card" style={{ display: 'block' }}>
+      <div style={{ fontWeight: 700, fontSize: 16 }} className="ellipsis">
+        {p.name}
+      </div>
+      <div className="tiny muted" style={{ marginTop: 2 }}>
+        {p.days.length}일 사이클 · 주 {fmtSets(a.perWeek)}회 운동 · <IssueSummary a={a} />
+      </div>
+      <DayStrip p={p} routines={routines} weekStart={weekStart} />
+    </Link>
+  );
+}
+
+export function ProgramEdit() {
+  const { id } = useParams();
+  const isNew = id === 'new';
+  const stored = useStore((s) => (s.programs ?? []).find((p) => p.id === id));
+  const saveProgram = useStore((s) => s.saveProgram);
+  const deleteProgram = useStore((s) => s.deleteProgram);
+  const routineList = useStore((s) => s.routines);
+  const weekStart = useStore((s) => s.settings.weekStart);
+  const routines = useRoutineMap();
+  const maps = useMaps();
+  const navigate = useNavigate();
+
+  const [draft, setDraft] = useState<Program>(
+    () => stored ?? { id: 'p-' + uid(), name: '', days: Array(7).fill(null), createdAt: Date.now() },
+  );
+  const [dirty, setDirty] = useState(isNew);
+  const [picking, setPicking] = useState<number | null>(null);
+  const [open, setOpen] = useState<MuscleGroup | null>(null);
+  const a = useAnalysis(draft);
+  const N = draft.days.length;
+
+  useEffect(() => {
+    if (!isNew && !stored) navigate('/programs', { replace: true });
+  }, [isNew, stored, navigate]);
+
+  const update = (fn: (p: Program) => Program) => {
+    setDraft(fn);
+    setDirty(true);
+  };
+  const setLength = (n: number) =>
+    update((p) => ({
+      ...p,
+      days: n > p.days.length ? [...p.days, ...Array(n - p.days.length).fill(null)] : p.days.slice(0, n),
+    }));
+  const label = (d: number) => {
+    const r = draft.days[d % N] ? routines.get(draft.days[d % N]!) : undefined;
+    return `${dayLabel(d % N, N, weekStart)}${d >= N ? '(다음 사이클)' : ''} ${r?.name ?? ''}`.trim();
+  };
+
+  return (
+    <div className="page">
+      <div className="page-head">
+        <button
+          className="icon-btn"
+          onClick={async () => {
+            if (
+              !dirty ||
+              (await ask({ title: '저장하지 않고 나갈까요?', message: '바꾼 내용이 사라져요.', ok: '나가기', cancel: '계속 편집', danger: true }))
+            )
+              navigate(-1);
+          }}
+          aria-label="뒤로"
+        >
+          <Icon name="back" />
+        </button>
+        <h1 className="small">{isNew ? '새 프로그램' : '프로그램 편집'}</h1>
+        <button
+          className="btn primary sm"
+          onClick={() => {
+            saveProgram({ ...draft, name: draft.name.trim() || '새 프로그램' });
+            setDirty(false);
+            navigate('/programs', { replace: true });
+          }}
+        >
+          저장
+        </button>
+      </div>
+
+      <input
+        value={draft.name}
+        onChange={(e) => update((p) => ({ ...p, name: e.target.value }))}
+        placeholder="프로그램 이름 (예: PPL 주 2회)"
+        style={{ fontSize: 18, fontWeight: 700, background: 'var(--surface)', marginBottom: 14 }}
+        autoFocus={isNew}
+      />
+
+      <div className="section-title" style={{ marginTop: 0 }}>
+        사이클
+        <span className="row" style={{ gap: 6 }}>
+          <button className="icon-btn" aria-label="하루 줄이기" disabled={N <= PROGRAM_MIN_DAYS} onClick={() => setLength(N - 1)}>
+            <Icon name="minus" size={18} />
+          </button>
+          <span className="tnum" style={{ fontWeight: 700, minWidth: 36, textAlign: 'center' }}>
+            {N}일
+          </span>
+          <button className="icon-btn" aria-label="하루 늘리기" disabled={N >= PROGRAM_MAX_DAYS} onClick={() => setLength(N + 1)}>
+            <Icon name="plus" size={18} />
+          </button>
+        </span>
+      </div>
+      <div className="tiny faint" style={{ margin: '-4px 2px 8px' }}>
+        {N === 7 ? '7일이면 요일로 보여요 (주 시작 요일 설정 기준).' : `${N}일마다 반복해요. 볼륨은 주당으로 환산해 비교해요.`}
+      </div>
+      {routineList.length === 0 && (
+        <div className="card small muted">
+          먼저{' '}
+          <Link to="/routines/new" style={{ textDecoration: 'underline' }}>
+            루틴
+          </Link>
+          을 만들어 두면 날짜 칸에 넣을 수 있어요.
+        </div>
+      )}
+      <div className="list" style={{ marginBottom: 14 }}>
+        {draft.days.map((rid, i) => {
+          const r = rid ? routines.get(rid) : undefined;
+          return (
+            <button key={i} className="list-item" onClick={() => setPicking(i)}>
+              <span className="tnum" style={{ width: 44, flex: 'none', fontWeight: 700, color: 'var(--text-2)' }}>
+                {dayLabel(i, N, weekStart)}
+              </span>
+              <span className="grow" style={{ minWidth: 0 }}>
+                <div className="ellipsis" style={{ fontWeight: 600, color: r ? 'var(--text)' : 'var(--text-3)' }}>
+                  {r ? r.name : '휴식'}
+                </div>
+                {r && (
+                  <div className="tiny muted ellipsis">
+                    <RoutineLine r={r} />
+                  </div>
+                )}
+              </span>
+              <Icon name="down" size={16} />
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="section-title">
+        회복 점검
+        <span className="small muted" style={{ fontWeight: 500 }}>
+          <IssueSummary a={a} />
+        </span>
+      </div>
+      <div className="card">
+        <div className="small muted">
+          주 {fmtSets(a.perWeek)}회 운동 · 휴식 {N - a.trainingDays}일 / {N}일
+        </div>
+        {a.issues.length > 0 && (
+          <div style={{ marginTop: 10 }}>
+            {a.issues.map((x, i) => (
+              <IssueRow key={i} x={x} from={label(x.from)} to={label(x.to)} />
+            ))}
+          </div>
+        )}
+        {a.trainingDays > 0 && a.issues.length === 0 && (
+          <div className="small" style={{ marginTop: 8 }}>
+            모든 부위가 다음에 다시 쓰이기 전에 회복될 것으로 보여요.
+          </div>
+        )}
+        {a.subs.length > 0 && <RecoveryGrid a={a} weekStart={weekStart} />}
+        <p className="tiny faint" style={{ margin: '10px 0 0' }}>
+          {PROGRAM_NOTE}
+        </p>
+      </div>
+
+      <div className="section-title">
+        주당 세트 · 권장량
+        {N !== 7 && <span className="tiny faint">× 7 / {N}일로 환산</span>}
+      </div>
+      <div className="card" style={{ padding: '4px 14px' }}>
+        {MAIN_GROUPS.map((g) => (
+          <MuscleRow
+            key={g}
+            group={g}
+            bucket={a.weekly.get(g)}
+            weeks={1}
+            prevWeeks={1}
+            open={open === g}
+            onToggle={() => setOpen(open === g ? null : g)}
+            exName={(id) => maps.ex.get(id)?.name ?? '?'}
+          />
+        ))}
+      </div>
+      <p className="tiny faint" style={{ margin: '6px 2px 0' }}>
+        통계 화면과 같은 기준이에요. 운동의 주 타깃 부위에만 1세트로 세고, 보조 부위는 세지 않아요 (회복 점검에서만 0.5세트로 넣어요).
+      </p>
+
+      {!isNew && (
+        <button
+          className="btn danger block"
+          style={{ marginTop: 18 }}
+          onClick={async () => {
+            if (await ask({ title: '프로그램 삭제', message: '이 프로그램을 삭제할까요? 루틴과 운동 기록은 그대로 남아요.', ok: '삭제', danger: true })) {
+              deleteProgram(draft.id);
+              navigate('/programs', { replace: true });
+            }
+          }}
+        >
+          프로그램 삭제
+        </button>
+      )}
+
+      {picking != null && (
+        <ActionSheet
+          title={`${dayLabel(picking, N, weekStart)}에 할 루틴`}
+          onClose={() => setPicking(null)}
+          actions={[
+            ...routineList.map((r) => ({
+              label: r.name,
+              active: draft.days[picking] === r.id,
+              onClick: () => update((p) => ({ ...p, days: p.days.map((d, j) => (j === picking ? r.id : d)) })),
+            })),
+            {
+              label: '휴식',
+              active: draft.days[picking] == null,
+              onClick: () => update((p) => ({ ...p, days: p.days.map((d, j) => (j === picking ? null : d)) })),
+            },
+          ]}
+        />
+      )}
+    </div>
+  );
+}
+
+function IssueRow({ x, from, to }: { x: RecoveryIssue; from: string; to: string }) {
+  const gapDays = x.gapHours / 24;
+  const more = Math.max(1, x.needDays - gapDays);
+  return (
+    <div style={{ padding: '8px 0', borderTop: '1px solid var(--line)' }}>
+      <div className="row small" style={{ gap: 6 }}>
+        <span style={{ width: 10, height: 10, borderRadius: 3, background: STATUS_COLOR[x.status], flex: 'none' }} />
+        <b className="grow">{SUB_LABEL[x.sub]}</b>
+        <b style={{ color: STATUS_COLOR[x.status] }}>{RECOVERY_STATUS_LABEL[x.status]}</b>
+      </div>
+      <div className="tiny muted" style={{ marginTop: 3 }}>
+        {from} → {to}
+      </div>
+      <div className="tiny muted tnum">
+        약 {fmtSets(x.amount)}세트 자극(보조 0.5 포함) · 회복에 약 {x.hours}시간, 다음 사용까지 {x.gapHours}시간
+      </div>
+      <div className="tiny" style={{ marginTop: 3, color: 'var(--text-2)' }}>
+        {x.reduceTo != null
+          ? `이 날 ${SUB_LABEL[x.sub]} 자극을 약 ${fmtSets(x.reduceTo)}세트 이하로 줄이거나, 사이에 ${more}일 더 쉬어 보세요.`
+          : `세트를 줄이기보다 사이에 ${more}일 더 두거나 다른 날로 옮기는 편이 나아요.`}
+      </div>
+    </div>
+  );
+}
+
+/** 부위 × 날짜 표: 숫자 칸은 그날 자극, 색 칸은 남은 피로, 테두리는 피로가 남은 채로 다시 쓰는 날 */
+function RecoveryGrid({ a, weekStart }: { a: ProgramAnalysis; weekStart: 0 | 1 }) {
+  const N = a.days;
+  const cols = `56px repeat(${N}, minmax(0, 1fr))`;
+  return (
+    <div style={{ marginTop: 14 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: cols, gap: 2, alignItems: 'center' }}>
+        <span />
+        {Array.from({ length: N }, (_, d) => (
+          <span key={d} className="tiny faint" style={{ textAlign: 'center', opacity: a.load[d].size ? 1 : 0.6 }}>
+            {dayLabel(d, N, weekStart, true)}
+          </span>
+        ))}
+        {a.subs.map((sub) => (
+          <RowCells key={sub} a={a} sub={sub} />
+        ))}
+      </div>
+      <div className="row tiny faint" style={{ marginTop: 8, gap: 10, flexWrap: 'wrap' }}>
+        <span>숫자: 그날 자극(세트)</span>
+        <span className="row" style={{ gap: 4 }}>
+          <span style={{ width: 10, height: 10, borderRadius: 3, background: LEVEL_COLOR[1], opacity: 0.55 }} />
+          남은 피로
+        </span>
+        <span className="row" style={{ gap: 4 }}>
+          <span style={{ width: 10, height: 10, borderRadius: 3, boxShadow: `inset 0 0 0 2px ${LEVEL_COLOR[3]}` }} />
+          피로가 남은 채로 다시 운동
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function RowCells({ a, sub }: { a: ProgramAnalysis; sub: (typeof a.subs)[number] }) {
+  return (
+    <>
+      <span className="tiny ellipsis" style={{ color: 'var(--text-2)' }}>
+        {SUB_LABEL[sub]}
+      </span>
+      {a.load.map((m, d) => {
+        const amount = m.get(sub) ?? 0;
+        const lv = levelOfResidual(a.before[d].get(sub));
+        const hit = amount > 0;
+        return (
+          <span
+            key={d}
+            className="tnum"
+            title={hit ? `${fmtSets(amount)}세트` : undefined}
+            style={{
+              height: 20,
+              borderRadius: 4,
+              fontSize: 10,
+              fontWeight: 700,
+              lineHeight: '20px',
+              textAlign: 'center',
+              overflow: 'hidden',
+              color: hit ? '#fff' : 'transparent',
+              background: hit ? 'var(--accent)' : lv > 0 ? LEVEL_COLOR[lv] : 'var(--surface-2)',
+              opacity: hit ? 1 : lv > 0 ? 0.55 : 1,
+              boxShadow: hit && lv > 0 ? `inset 0 0 0 2px ${LEVEL_COLOR[lv]}` : undefined,
+            }}
+          >
+            {hit ? fmtSets(Math.round(amount)) : ''}
+          </span>
+        );
+      })}
+    </>
+  );
+}

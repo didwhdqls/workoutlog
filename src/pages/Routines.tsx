@@ -8,6 +8,7 @@ import { NumInput, TimeInput } from '../components/NumInput';
 import { ReorderSheet } from '../components/ReorderSheet';
 import { RoutineLine, RoutineSummary } from '../components/RoutineSummary';
 import { RestPicker } from '../components/RestPicker';
+import { RoutineTabs } from './Programs';
 import { ActionSheet } from '../components/Sheet';
 import { VariantPicker } from '../components/VariantPicker';
 import { defaultVariantId } from '../lib/stats';
@@ -30,6 +31,7 @@ export function Routines() {
           <Icon name="plus" size={16} /> 새 루틴
         </Link>
       </div>
+      <RoutineTabs cur="routines" />
       {routines.length === 0 && (
         <div className="empty">
           루틴이 없어요.

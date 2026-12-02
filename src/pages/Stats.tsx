@@ -325,7 +325,7 @@ function StatusText({ sets, guide }: { sets: number; guide?: VolumeGuide }) {
   );
 }
 
-function MuscleRow({
+export function MuscleRow({
   group,
   bucket,
   prevSets,
@@ -338,8 +338,9 @@ function MuscleRow({
 }: {
   group: MuscleGroup;
   bucket?: MuscleBucket;
-  prevSets: number;
-  prevLabel: string;
+  prevSets?: number;
+  /** 없으면 지난 기간 비교를 숨김 */
+  prevLabel?: string;
   /** 기간 안의 주 수 (주간 = 1). 권장량은 주당 기준이라 세트를 이 값으로 나눠 비교 */
   weeks: number;
   prevWeeks: number;
@@ -381,10 +382,12 @@ function MuscleRow({
         <div className="row tiny muted" style={{ marginTop: 4 }}>
           <span className="grow">{sets > 0 ? subText : ''}</span>
           {monthly && sets > 0 && <span className="tnum">주 평균 {perWeek(sets)} ·</span>}
-          <span className="faint">
-            {prevLabel} {prevSets}
-            {monthly && prevSets > 0 ? ` (주 ${Math.round((prevSets / prevWeeks) * 10) / 10})` : ''}
-          </span>
+          {prevLabel != null && (
+            <span className="faint">
+              {prevLabel} {prevSets ?? 0}
+              {monthly && (prevSets ?? 0) > 0 ? ` (주 ${Math.round(((prevSets ?? 0) / prevWeeks) * 10) / 10})` : ''}
+            </span>
+          )}
           {bucket && bucket.volumeKg > 0 && <span className="faint tnum">· {fmtVolume(bucket.volumeKg)}</span>}
         </div>
       </button>
