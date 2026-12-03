@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { SUB_LABEL, type SubMuscle } from '../data/muscles';
 import { levelOf, type MuscleFatigue } from '../lib/fatigue';
-import { fmtMinutes, planRoutine } from '../lib/routinePlan';
+import { fmtMinutes, fmtPlanSets, planRoutine } from '../lib/routinePlan';
 import { useMaps, useStore } from '../store';
 import { MUSCLE_LABEL, type Routine } from '../types';
 import { BodyMap, LEVEL_COLOR } from './BodyMap';
@@ -18,7 +18,7 @@ export function RoutineLine({ r }: { r: Routine }) {
   return (
     <span className="tnum">
       <Icon name="timer" size={12} /> 예상 {fmtMinutes(p.minutes)}
-      {p.actual && ` (실제 평균 ${fmtMinutes(p.actual.minutes)})`} · {p.sets}세트
+      {p.actual && ` (실제 평균 ${fmtMinutes(p.actual.minutes)})`} · {fmtPlanSets(p)}
       {p.groups.length > 0 && ' · ' + p.groups.slice(0, 3).map(([g, n]) => `${MUSCLE_LABEL[g]} ${n}`).join(' · ')}
     </span>
   );
@@ -57,7 +57,7 @@ export function RoutineSummary({ r }: { r: Routine }) {
             </div>
           </div>
           <div className="small muted" style={{ marginTop: 2 }}>
-            {r.items.length}개 운동 · {p.sets}세트
+            {r.items.length}개 운동 · {fmtPlanSets(p)}
           </div>
           <div className="tiny faint">
             예상: 세트당 40초 + 정해 둔 휴식 + 운동 사이 준비 3분(워밍업 포함)

@@ -11,10 +11,10 @@ import { RestPicker } from '../components/RestPicker';
 import { RoutineTabs } from './Programs';
 import { ActionSheet } from '../components/Sheet';
 import { VariantPicker } from '../components/VariantPicker';
-import { defaultVariantId } from '../lib/stats';
+import { defaultVariantId, dropWeight } from '../lib/stats';
 import { fmtRest, uid, unitLabel, variantName } from '../lib/util';
 import { useMaps, useStore } from '../store';
-import type { Routine, RoutineItem } from '../types';
+import { SET_KINDS, SET_KIND_LABEL, SET_KIND_SHORT, type PlannedSet, type Routine, type RoutineItem } from '../types';
 
 export function Routines() {
   const routines = useStore((s) => s.routines);
@@ -287,6 +287,11 @@ function RoutineItemCard({
   const [restMenu, setRestMenu] = useState(false);
   const [pickVariant, setPickVariant] = useState(false);
   const [replacing, setReplacing] = useState(false);
+  const [setMenuAt, setSetMenuAt] = useState<number | null>(null);
+  // 세트 번호: 워밍업 W, 드롭은 앞 세트 번호에 붙임(2D), 나머지 1부터
+  let no = 0;
+  const labels = item.sets.map((s) => (s.kind === 'warmup' ? 'W' : s.kind === 'drop' ? `${Math.max(no, 1)}D` : String(++no)));
+  const setSets = (fn: (sets: PlannedSet[]) => PlannedSet[]) => onChange((it) => ({ ...it, sets: fn(it.sets) }));
 
   /** 다른 운동으로 교체: 세트 수·횟수·휴식은 유지, 무게는 기구가 달라지므로 비움 */
   const replaceWith = (exerciseId: string) => {
@@ -340,15 +345,28 @@ function RoutineItemCard({
             const setAt = (patch: Partial<typeof s>) =>
               onChange((it) => ({ ...it, sets: it.sets.map((x, j) => (j === i ? { ...x, ...patch } : x)) }));
             return (
-              <tr key={i}>
+              <tr key={i} className={s.kind === 'drop' ? 'drop-row' : ''}>
                 <td>
-                  <span className="set-no" style={{ display: 'inline-grid', placeItems: 'center' }}>
-                    {i + 1}
-                  </span>
+                  <button className={'set-no ' + (s.kind ?? 'normal')} onClick={() => setSetMenuAt(i)} aria-label={`세트 ${labels[i]} 메뉴`}>
+                    {!s.kind || s.kind === 'normal' || s.kind === 'warmup' ? labels[i] : SET_KIND_SHORT[s.kind]}
+                  </button>
                 </td>
                 {track === 'weight' && (
                   <td>
-                    <NumInput value={s.weight} placeholder={variant ? '-' : '기구별'} onChange={(v) => setAt({ weight: v })} />
+                    <NumInput
+                      value={s.weight}
+                      placeholder={
+                        s.kind === 'drop' && variant
+                          ? (() => {
+                              const w = dropWeight(item.sets[i - 1]?.weight, variant.unit);
+                              return w != null ? String(w) : '-';
+                            })()
+                          : variant
+                            ? '-'
+                            : '기구별'
+                      }
+                      onChange={(v) => setAt({ weight: v })}
+                    />
                   </td>
                 )}
                 {track !== 'time' && (
@@ -385,7 +403,13 @@ function RoutineItemCard({
         <button
           className="btn sm"
           onClick={() =>
-            onChange((it) => ({ ...it, sets: [...it.sets, it.sets[it.sets.length - 1] ?? { weight: null, reps: null, time: null }] }))
+            onChange((it) => {
+              // 드롭 세트 뒤에 추가하면 드롭 전 본 세트를 복사 (종류는 일반)
+              const base = [...it.sets].reverse().find((x) => x.kind !== 'drop') ?? it.sets[it.sets.length - 1];
+              const next: PlannedSet = base ? { weight: base.weight, reps: base.reps, time: base.time } : { weight: null, reps: null, time: null };
+              if (base?.kind && base.kind !== 'drop') next.kind = base.kind;
+              return { ...it, sets: [...it.sets, next] };
+            })
           }
         >
           <Icon name="plus" size={16} /> 세트 추가
@@ -410,6 +434,42 @@ function RoutineItemCard({
       )}
       {restMenu && (
         <RestPicker value={item.restSec} onPick={(sec) => onChange((it) => ({ ...it, restSec: sec }))} onClose={() => setRestMenu(false)} />
+      )}
+      {setMenuAt != null && item.sets[setMenuAt] && (
+        <ActionSheet
+          title={`세트 ${labels[setMenuAt]}`}
+          onClose={() => setSetMenuAt(null)}
+          actions={[
+            ...SET_KINDS.map((k) => ({
+              label: SET_KIND_LABEL[k],
+              active: (item.sets[setMenuAt].kind ?? 'normal') === k,
+              onClick: () =>
+                setSets((sets) =>
+                  sets.map((x, j) => {
+                    if (j !== setMenuAt) return x;
+                    const { kind: _k, ...rest } = x;
+                    return k === 'normal' ? rest : { ...rest, kind: k };
+                  }),
+                ),
+            })),
+            ...(item.sets[setMenuAt].kind !== 'warmup'
+              ? [
+                  {
+                    label: '이 세트 뒤에 드롭 세트 추가',
+                    onClick: () =>
+                      setSets((sets) => {
+                        let j = setMenuAt;
+                        while (sets[j + 1]?.kind === 'drop') j++;
+                        const out = [...sets];
+                        out.splice(j + 1, 0, { weight: null, reps: sets[j]?.reps ?? null, time: null, kind: 'drop' });
+                        return out;
+                      }),
+                  },
+                ]
+              : []),
+            { label: '세트 삭제', danger: true, onClick: () => setSets((sets) => sets.filter((_, j) => j !== setMenuAt)) },
+          ]}
+        />
       )}
       {replacing && (
         <ExercisePicker

@@ -14,7 +14,7 @@ import { VariantForm } from '../components/VariantForm';
 import { VariantPicker } from '../components/VariantPicker';
 import { UnitSwitch } from '../components/UnitSwitch';
 import { WhenSheet, whenText } from '../components/WhenSheet';
-import { findPrevious, isPerSide, loadMode } from '../lib/stats';
+import { dropWeight, findPrevious, isPerSide, loadMode } from '../lib/stats';
 import { unlockAudio } from '../lib/sound';
 import { fmtDuration, fmtNum, fmtRest, fmtShortDate, variantName } from '../lib/util';
 import { useMaps, useStore } from '../store';
@@ -328,13 +328,39 @@ function ExerciseCard({
   );
   const prevSets = prev?.entry.sets.filter((s) => s.done) ?? [];
 
-  // 세트 번호: 워밍업은 W, 나머지는 1부터
+  // 세트 번호: 워밍업은 W, 드롭 세트는 앞 세트 번호에 붙임(2D), 나머지는 1부터
   let n = 0;
-  const labels = entry.sets.map((s) => (s.kind === 'warmup' ? 'W' : String(++n)));
+  const labels = entry.sets.map((s) => (s.kind === 'warmup' ? 'W' : s.kind === 'drop' ? `${Math.max(n, 1)}D` : String(++n)));
+
+  // 무게 힌트 (회색 글씨): 지난번 같은 세트 → 바로 위 세트 → 지난번 마지막 세트.
+  // 드롭 세트는 지난번에도 그 자리가 드롭이었으면 그 값, 아니면 바로 앞 세트(입력값 또는 힌트)의 약 80%
+  const lastPrev = prevSets[prevSets.length - 1];
+  const hintW: (number | null)[] = [];
+  const hintR: (number | null)[] = [];
+  entry.sets.forEach((s, i) => {
+    const p = prevSets[i];
+    const above = entry.sets[i - 1];
+    const aboveW = above ? (above.weight ?? hintW[i - 1]) : null;
+    const aboveR = above ? (above.reps ?? hintR[i - 1]) : null;
+    if (s.kind === 'drop') {
+      const same = p?.kind === 'drop' ? p : undefined;
+      hintW.push(same?.weight ?? dropWeight(aboveW, unit) ?? null);
+      hintR.push(same?.reps ?? aboveR ?? null);
+    } else {
+      hintW.push(p?.weight ?? above?.weight ?? lastPrev?.weight ?? null);
+      hintR.push(p?.reps ?? above?.reps ?? lastPrev?.reps ?? null);
+    }
+  });
 
   const check = (s: SetEntry) => {
     unlockAudio();
     const nowDone = a().toggleSet(entry.id, s.id);
+    // 바로 다음이 아직 안 한 드롭 세트면 쉬지 않고 이어서 하므로 휴식 타이머를 띄우지 않음
+    const next = entry.sets[entry.sets.indexOf(s) + 1];
+    if (nowDone && next?.kind === 'drop' && !next.done) {
+      a().stopRest();
+      return;
+    }
     // 지난 날짜 기록은 몰아서 적는 중이라 휴식 타이머를 띄우지 않음
     if (nowDone && entry.restSec > 0 && a().active?.endedAt == null) a().startRest(entry.restSec, exercise?.name ?? '');
   };
@@ -409,22 +435,21 @@ function ExerciseCard({
         <tbody>
           {entry.sets.map((s, i) => {
             const p = prevSets[i];
-            const above = entry.sets[i - 1];
-            const lastPrev = prevSets[prevSets.length - 1];
-            // 힌트: 지난번 같은 세트 → 바로 위 세트 → 지난번 마지막 세트
-            const phW = p?.weight ?? above?.weight ?? lastPrev?.weight ?? null;
-            const phR = p?.reps ?? above?.reps ?? lastPrev?.reps ?? null;
+            const phW = hintW[i];
+            const phR = hintR[i];
             const rir = track === 'weight' ? rirOf(rirB, s) : null;
             return (
               <Fragment key={s.id}>
-              <tr className={s.done ? 'done' : ''}>
+              <tr className={(s.done ? 'done' : '') + (s.kind === 'drop' ? ' drop-row' : '')}>
                 <td>
                   <button className={'set-no ' + s.kind} onClick={() => setSetMenuFor(s)} aria-label={`세트 ${labels[i]} 메뉴`}>
                     {s.kind === 'normal' || s.kind === 'warmup' ? labels[i] : KIND_SHORT[s.kind]}
                   </button>
                 </td>
                 <td>
-                  {p ? (
+                  {s.kind === 'drop' && !(p?.kind === 'drop') ? (
+                    <span className="prev-cell drop-hint">바로 이어서</span>
+                  ) : p ? (
                     <button className="prev-cell" onClick={() => fillFromPrev(s, p)} title="이전 값 채우기">
                       {track === 'time'
                         ? fmtDuration(p.time ?? 0)
@@ -570,6 +595,9 @@ function ExerciseCard({
               active: setMenuFor.kind === k,
               onClick: () => a().updateSet(entry.id, setMenuFor.id, { kind: k }),
             })),
+            ...(setMenuFor.kind !== 'warmup'
+              ? [{ label: '이 세트 뒤에 드롭 세트 추가', onClick: () => a().addDropSet(entry.id, setMenuFor.id) }]
+              : []),
             { label: '세트 삭제', danger: true, onClick: () => a().removeSet(entry.id, setMenuFor.id) },
           ]}
         />

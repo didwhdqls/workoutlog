@@ -315,7 +315,7 @@ export function WorkoutDetail() {
               <div style={{ marginTop: 6 }}>
                 {e.sets.map((s) => (
                   <div key={s.id} className="set-line">
-                    <span className="n">{s.kind === 'warmup' ? 'W' : ++n}</span>
+                    <span className="n">{s.kind === 'warmup' ? 'W' : s.kind === 'drop' ? '↳' : ++n}</span>
                     <span>{fmtSet(s, ex?.track ?? 'weight', v?.unit)}</span>
                     {s.kind === 'drop' && <span className="tag">드롭</span>}
                     {s.kind === 'failure' && <span className="tag">실패</span>}

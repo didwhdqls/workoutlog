@@ -4,7 +4,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { immer } from 'zustand/middleware/immer';
 import { mergeSeed } from './data/mergeSeed';
 import { buildSeed, SEED_VERSION } from './data/seed';
-import { convertWeight, findPrevious, lastGrip, latestBodyweight, pickVariant } from './lib/stats';
+import { convertWeight, dropWeight, findPrevious, lastGrip, latestBodyweight, pickVariant } from './lib/stats';
 import { defaultWorkoutName, newSet, uid } from './lib/util';
 import type {
   Exercise,
@@ -81,6 +81,8 @@ interface Actions {
   setEntryRest: (entryId: string, sec: number) => void;
   setEntryNote: (entryId: string, note: string) => void;
   addSet: (entryId: string) => void;
+  /** 이 세트(와 이미 붙은 드롭 세트들) 바로 뒤에 드롭 세트 하나 추가 */
+  addDropSet: (entryId: string, afterSetId: string) => void;
   removeSet: (entryId: string, setId: string) => void;
   updateSet: (entryId: string, setId: string, patch: Partial<SetEntry>) => void;
   /** 완료 체크를 토글하고, 새로 완료됐으면 true */
@@ -252,7 +254,7 @@ export const useStore = create<Store>()(
             restSec: x.restSec,
             sets: x.sets
               .filter((st) => st.done)
-              .map((st) => ({ weight: st.weight, reps: st.reps, time: st.time })),
+              .map((st) => ({ weight: st.weight, reps: st.reps, time: st.time, ...(st.kind !== 'normal' ? { kind: st.kind } : {}) })),
           }));
           set((s) => {
             s.routines.unshift({ id, name, items, createdAt: Date.now() });
@@ -293,7 +295,7 @@ export const useStore = create<Store>()(
                 // 그 기구의 이전 기록(회색 힌트)을 보여 줍니다.
                 const sameMachine = e.variantId === item.variantId && (!item.grip || e.grip === item.grip);
                 e.sets = (item.sets.length ? item.sets : [{ weight: null, reps: null, time: null }]).map((p) =>
-                  newSet({ weight: sameMachine ? p.weight : null, reps: p.reps, time: p.time }),
+                  newSet({ weight: sameMachine ? p.weight : null, reps: p.reps, time: p.time, kind: p.kind ?? 'normal' }),
                 );
                 w.exercises.push(e);
               }
@@ -303,7 +305,7 @@ export const useStore = create<Store>()(
               for (const x of copy.exercises) {
                 const e = makeEntry(s, x.exerciseId, gymId, x.variantId, x.grip);
                 e.restSec = x.restSec;
-                e.sets = x.sets.filter((st) => st.done).map(() => newSet());
+                e.sets = x.sets.filter((st) => st.done).map((st) => newSet({ kind: st.kind }));
                 if (e.sets.length === 0) e.sets = [newSet()];
                 w.exercises.push(e);
               }
@@ -420,8 +422,19 @@ export const useStore = create<Store>()(
           set((s) => {
             const e = entry(s, entryId);
             if (!e) return;
-            const last = e.sets[e.sets.length - 1];
+            // 드롭 세트 다음에 새 세트를 넣으면 드롭 전 본 세트 값을 따름
+            const last = [...e.sets].reverse().find((x) => x.kind !== 'drop') ?? e.sets[e.sets.length - 1];
             e.sets.push(newSet(last ? { weight: last.weight, reps: last.reps, time: last.time } : {}));
+          }),
+        addDropSet: (entryId, afterSetId) =>
+          set((s) => {
+            const e = entry(s, entryId);
+            if (!e) return;
+            let i = e.sets.findIndex((x) => x.id === afterSetId);
+            if (i < 0) return;
+            while (e.sets[i + 1]?.kind === 'drop') i++;
+            // 무게는 비워 두면 앞 세트의 약 80%가 힌트로 보이고, 완료할 때 그 값으로 채워짐
+            e.sets.splice(i + 1, 0, newSet({ kind: 'drop' }));
           }),
         removeSet: (entryId, setId) =>
           set((s) => {
@@ -447,6 +460,13 @@ export const useStore = create<Store>()(
               const prev = prevSets[idx];
               const last = prevSets[prevSets.length - 1];
               const above = e.sets[idx - 1];
+              if (st.kind === 'drop') {
+                // 드롭 세트: 지난번에도 이 자리가 드롭이었으면 그 값, 아니면 바로 앞 세트의 약 80%
+                const unit = e.variantId ? s.variants.find((v) => v.id === e.variantId)?.unit : undefined;
+                const same = prev?.kind === 'drop' ? prev : undefined;
+                if (st.weight == null) st.weight = same?.weight ?? dropWeight(above?.weight, unit);
+                if (st.reps == null) st.reps = same?.reps ?? above?.reps ?? null;
+              }
               if (st.weight == null) st.weight = prev?.weight ?? above?.weight ?? last?.weight ?? null;
               if (st.reps == null) st.reps = prev?.reps ?? above?.reps ?? last?.reps ?? null;
               if (st.time == null) st.time = prev?.time ?? above?.time ?? last?.time ?? null;

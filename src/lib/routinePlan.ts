@@ -1,6 +1,7 @@
 import { subMuscleOf, type SubMuscle } from '../data/muscles';
 import type { Exercise, MuscleGroup, Routine, Workout } from '../types';
 import { exerciseLoad } from './fatigue';
+import { setCount } from './stats';
 
 /**
  * 루틴 미리 보기: 예상 운동 시간과 자극 부위.
@@ -13,7 +14,10 @@ const TIME_SET_DEFAULT = 60;
 const SWITCH_SEC = 180;
 
 export interface RoutinePlan {
+  /** 세트 수 (워밍업 0, 드롭 0.5) */
   sets: number;
+  /** 드롭 세트 개수 */
+  drops: number;
   /** 예상 시간(분) */
   minutes: number;
   /** 이 루틴으로 실제로 한 운동의 평균 시간(분)과 횟수 */
@@ -29,16 +33,20 @@ export interface RoutinePlan {
 export function planRoutine(r: Routine, ex: Map<string, Exercise>, workouts: Workout[] = []): RoutinePlan {
   let sec = 0;
   let sets = 0;
+  let drops = 0;
   const load = new Map<SubMuscle, number>();
   const groups = new Map<MuscleGroup, number>();
   const subs = new Map<SubMuscle, number>();
   r.items.forEach((it, i) => {
     const x = ex.get(it.exerciseId);
-    const n = it.sets.length;
-    if (!n) return;
+    if (!it.sets.length) return;
+    // 워밍업 0, 드롭 0.5세트 (통계와 같은 기준)
+    const n = it.sets.reduce((t, s) => t + setCount(s), 0);
     sets += n;
+    drops += it.sets.filter((s) => s.kind === 'drop').length;
     for (const s of it.sets) sec += x?.track === 'time' ? (s.time ?? TIME_SET_DEFAULT) : WORK_SEC;
-    sec += it.restSec * (n - 1); // 운동 안 세트 사이 휴식
+    // 운동 안 세트 사이 휴식 (드롭 세트 앞은 쉬지 않음)
+    sec += it.restSec * it.sets.slice(1).filter((s) => s.kind !== 'drop').length;
     if (i < r.items.length - 1) sec += it.restSec + SWITCH_SEC; // 다음 운동으로 넘어가기 전 휴식·준비
     if (x && x.muscle !== 'cardio') {
       groups.set(x.muscle, (groups.get(x.muscle) ?? 0) + n);
@@ -55,6 +63,7 @@ export function planRoutine(r: Routine, ex: Map<string, Exercise>, workouts: Wor
 
   return {
     sets,
+    drops,
     minutes: Math.max(1, Math.round(sec / 60 / 5) * 5 || Math.round(sec / 60)),
     actual,
     load,
@@ -68,4 +77,10 @@ export function fmtMinutes(m: number): string {
   if (m < 60) return `${m}분`;
   const h = Math.floor(m / 60);
   return m % 60 ? `${h}시간 ${m % 60}분` : `${h}시간`;
+}
+
+/** "12세트" / "12세트 + 드롭 2" (드롭은 세트 수에 0.5로 들어가 있어서 빼고 따로 표시) */
+export function fmtPlanSets(p: Pick<RoutinePlan, 'sets' | 'drops'>): string {
+  const main = Math.round(p.sets - p.drops * 0.5);
+  return p.drops ? `${main}세트 + 드롭 ${p.drops}` : `${main}세트`;
 }

@@ -42,6 +42,7 @@ function reference(workouts: Workout[], variantId: string, grip: Grip | undefine
       for (const s of x.sets) {
         if (!s.done || s.kind === 'warmup') continue;
         used = true;
+        if (s.kind === 'drop') continue; // 지친 상태라 기준(최고 1RM)으로 쓰지 않음
         if ((s.reps ?? 0) > MAX_REF_REPS) continue;
         const e = e1rm(s.weight, s.reps);
         if (e != null && (!best || e > best.e)) best = { e, weight: s.weight!, reps: s.reps!, date: w.startedAt };
@@ -115,7 +116,8 @@ export const bandOf = (rir: number): RirBand => (rir < 0.5 ? 'limit' : rir <= 2 
 
 /** 세트 하나의 RIR. 추정할 수 없는 세트면 null */
 export function rirOf(base: RirBase | null, s: SetEntry): RirResult | null {
-  if (!s.done || s.kind === 'warmup') return null;
+  // 드롭 세트는 앞 세트로 지친 상태라 평소 기록 기준 추정이 맞지 않음
+  if (!s.done || s.kind === 'warmup' || s.kind === 'drop') return null;
   const felt = feltRir(s);
   if (felt != null)
     return { rir: felt, rpe: s.rpe, band: bandOf(felt), manual: true, raw: base && s.weight && s.reps ? rawRir(base.e1rm, s.weight, s.reps) : null };

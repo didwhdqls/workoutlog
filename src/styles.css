@@ -711,6 +711,32 @@ a.list-item:active {
 .set-no.failure {
   color: var(--danger);
 }
+/* 드롭 세트: 앞 세트에 이어지는 줄로 보이게 살짝 들여 쓰고 왼쪽에 선 */
+.sets tr.drop-row td:first-child {
+  position: relative;
+}
+.sets tr.drop-row td:first-child::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: -6px;
+  bottom: 50%;
+  width: 8px;
+  border-left: 2px solid var(--accent);
+  border-bottom: 2px solid var(--accent);
+  border-bottom-left-radius: 6px;
+  opacity: 0.6;
+}
+.sets tr.drop-row .set-no {
+  margin-left: 10px;
+  width: 26px;
+  height: 26px;
+  font-size: 13px;
+}
+.prev-cell.drop-hint {
+  color: var(--accent);
+  font-size: 12px;
+}
 .prev-cell {
   font-size: 13px;
   color: var(--text-3);

@@ -1,4 +1,5 @@
 import type { Exercise, MuscleGroup, Routine, Workout } from '../types';
+import { countSets } from './stats';
 
 /** 'YYYY-MM-DD' (기기 시간대 기준) */
 export function dayKey(ts: number): string {
@@ -27,7 +28,7 @@ export function workoutsByDay(workouts: Workout[], ex: Map<string, Exercise>): M
     for (const e of w.exercises) {
       const m = ex.get(e.exerciseId)?.muscle;
       if (!m || m === 'other') continue;
-      const n = e.sets.filter((s) => s.done && s.kind !== 'warmup').length;
+      const n = countSets(e.sets);
       if (n) info.sets.set(m, (info.sets.get(m) ?? 0) + n);
     }
     out.set(k, info);

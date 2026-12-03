@@ -1,6 +1,7 @@
 import { SUBS_BY_GROUP, subMuscleOf, type SubMuscle } from '../data/muscles';
 import type { Exercise, MuscleGroup, Program, Routine } from '../types';
 import { exerciseLoad, hitRecoveryHours, levelOf, type FatigueLevel } from './fatigue';
+import { setCount } from './stats';
 import type { MuscleBucket } from './weekly';
 
 /**
@@ -80,7 +81,7 @@ export function routineLoad(r: Routine | undefined, ex: Map<string, Exercise>): 
   const out = new Map<SubMuscle, number>();
   if (!r) return out;
   for (const it of r.items) {
-    const n = it.sets.length;
+    const n = it.sets.reduce((t, s) => t + setCount(s), 0);
     if (!n) continue;
     for (const [sub, k] of exerciseLoad(ex.get(it.exerciseId))) out.set(sub, (out.get(sub) ?? 0) + n * k);
   }
@@ -143,7 +144,7 @@ export function analyzeProgram(p: Program, routines: Map<string, Routine>, ex: M
     for (const it of r.items) {
       const x = ex.get(it.exerciseId);
       const g = x?.muscle ?? 'other';
-      const n = it.sets.length;
+      const n = it.sets.reduce((t, s) => t + setCount(s), 0);
       if (!n || g === 'cardio') continue;
       const b = weekly.get(g) ?? { sets: 0, volumeKg: 0, subs: new Map(), exercises: new Map() };
       b.sets += n;

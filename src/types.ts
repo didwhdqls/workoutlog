@@ -124,6 +124,9 @@ export const GRIP_LABEL: Record<Grip, string> = {
 
 // ─── 기록 ────────────────────────────────────────────────────
 export type SetKind = 'normal' | 'warmup' | 'drop' | 'failure';
+export const SET_KINDS: SetKind[] = ['normal', 'warmup', 'drop', 'failure'];
+export const SET_KIND_LABEL: Record<SetKind, string> = { normal: '일반 세트', warmup: '워밍업', drop: '드롭 세트', failure: '실패 지점까지' };
+export const SET_KIND_SHORT: Record<SetKind, string> = { normal: '', warmup: 'W', drop: 'D', failure: 'F' };
 
 export interface SetEntry {
   id: string;
@@ -182,6 +185,8 @@ export interface PlannedSet {
   weight: number | null;
   reps: number | null;
   time: number | null;
+  /** 세트 종류 (없으면 일반) */
+  kind?: SetKind;
 }
 
 export interface RoutineItem {

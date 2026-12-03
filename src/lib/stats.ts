@@ -1,4 +1,4 @@
-import type { Exercise, Grip, SetEntry, TrackType, Variant, WeightUnit, Workout, WorkoutExercise } from '../types';
+import type { Exercise, Grip, SetEntry, SetKind, TrackType, Variant, WeightUnit, Workout, WorkoutExercise } from '../types';
 
 const sameGrip = (a?: Grip | null, b?: Grip | null) => (a ?? null) === (b ?? null);
 
@@ -30,6 +30,23 @@ export function e1rm(weight: number | null, reps: number | null): number | null 
 export const e5rmFrom = (oneRm: number) => oneRm / (1 + 5 / 30);
 
 export const isWorkSet = (s: SetEntry) => s.done && s.kind !== 'warmup';
+
+/**
+ * 세트 수로 칠 때의 값: 워밍업 0, 드롭 세트 0.5 (앞 세트에 이어 붙인 연장이라 따로 한 세트만큼은 아님), 나머지 1.
+ * 볼륨(kg)에는 드롭 세트도 그대로 들어갑니다.
+ */
+export const setCount = (s: { kind?: SetKind }) => (s.kind === 'warmup' ? 0 : s.kind === 'drop' ? 0.5 : 1);
+/** 완료한 세트들의 세트 수 합 */
+export const countSets = (sets: SetEntry[]) => sets.reduce((n, s) => n + (s.done ? setCount(s) : 0), 0);
+
+/** 드롭 세트 추천 무게: 바로 앞 세트의 약 80%, 기구 단위에 맞춰 반올림 (kg 2.5 · lb 5 · 칸 1) */
+export const DROP_RATIO = 0.8;
+export function dropWeight(prev: number | null | undefined, unit: WeightUnit | undefined): number | null {
+  if (prev == null || prev <= 0) return null;
+  const step = unit === 'lb' ? 5 : unit === 'level' ? 1 : 2.5;
+  const w = Math.round((prev * DROP_RATIO) / step) * step;
+  return w > 0 && w < prev ? w : Math.max(0, prev - step) || null;
+}
 
 // ─── 볼륨 ────────────────────────────────────────────────────
 /** 무게를 기구가 받쳐 주는(어시스트) 운동: 실제 부하 = 체중 − 보조 무게 */
@@ -229,7 +246,7 @@ function summarize(workoutId: string, date: number, sets: SetEntry[], factor = 1
   for (const s of sets) {
     if (s.kind === 'warmup') continue;
     if (s.weight != null && (s.reps ?? 0) > 0) maxWeight = Math.max(maxWeight ?? -Infinity, s.weight);
-    const e = e1rm(s.weight, s.reps);
+    const e = s.kind === 'drop' ? null : e1rm(s.weight, s.reps);
     if (e != null) bestE1rm = Math.max(bestE1rm ?? -Infinity, e);
     if (s.reps != null) maxReps = Math.max(maxReps ?? -Infinity, s.reps);
     if (s.time != null) maxTime = Math.max(maxTime ?? -Infinity, s.time);
@@ -270,7 +287,7 @@ function bestE1rmSet(sessions: Session[]): { set: SetEntry; date: number } | nul
   let out: { set: SetEntry; date: number; e: number } | null = null;
   for (const s of sessions)
     for (const x of s.sets) {
-      if (x.kind === 'warmup') continue;
+      if (x.kind === 'warmup' || x.kind === 'drop') continue;
       const e = e1rm(x.weight, x.reps);
       if (e != null && (!out || e > out.e)) out = { set: x, date: s.date, e };
     }
@@ -315,7 +332,7 @@ export function findPRs(workout: Workout, all: Workout[], tracks: Record<string,
     if (track === 'weight') {
       const w = best((s) => ((s.reps ?? 0) > 0 ? s.weight : null));
       if (w && p.maxWeight != null && w.weight! > p.maxWeight) add(w.id, '최고 무게');
-      const e = best((s) => e1rm(s.weight, s.reps));
+      const e = best((s) => (s.kind === 'drop' ? null : e1rm(s.weight, s.reps)));
       if (e && p.bestE1rm != null && e1rm(e.weight, e.reps)! > p.bestE1rm + 0.01) add(e.id, '추정 1RM');
     } else if (track === 'reps') {
       const r = best((s) => s.reps);

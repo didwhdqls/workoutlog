@@ -248,7 +248,7 @@ function EditCard({
   const colCount = 2 + (track === 'weight' ? 1 : 0) + 1;
 
   let n = 0;
-  const labels = entry.sets.map((s) => (s.kind === 'warmup' ? 'W' : String(++n)));
+  const labels = entry.sets.map((s) => (s.kind === 'warmup' ? 'W' : s.kind === 'drop' ? `${Math.max(n, 1)}D` : String(++n)));
   const updSet = (setId: string, patch: Partial<SetEntry>) =>
     onChange((e) => ({ ...e, sets: e.sets.map((s) => (s.id === setId ? { ...s, ...patch } : s)) }));
   const addSet = () =>
@@ -303,7 +303,7 @@ function EditCard({
             const rir = track === 'weight' ? rirOf(rirB, s) : null;
             return (
             <Fragment key={s.id}>
-            <tr>
+            <tr className={s.kind === 'drop' ? 'drop-row' : ''}>
               <td>
                 <button className={'set-no ' + s.kind} onClick={() => setSetMenuFor(s)} aria-label={`세트 ${labels[i]} 메뉴`}>
                   {s.kind === 'normal' || s.kind === 'warmup' ? labels[i] : KIND_SHORT[s.kind]}
