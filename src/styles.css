@@ -727,8 +727,22 @@ a.list-item:active {
 .set-no.drop {
   color: var(--accent);
 }
-.set-no.restpause {
+.set-no {
+  position: relative;
+}
+/* 세트 표시(R 레스트-포즈 · F 실패): 번호 오른쪽 위 작은 글자 */
+.set-no .set-tags {
+  position: absolute;
+  top: -5px;
+  right: -6px;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 2px 3px;
+  border-radius: 5px;
+  background: var(--surface);
   color: #b78cff;
+  box-shadow: 0 0 0 1px var(--line);
 }
 .set-no.failure {
   color: var(--danger);

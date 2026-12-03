@@ -260,7 +260,13 @@ export const useStore = create<Store>()(
             restSec: x.restSec,
             sets: x.sets
               .filter((st) => st.done)
-              .map((st) => ({ weight: st.weight, reps: st.reps, time: st.time, ...(st.kind !== 'normal' ? { kind: st.kind } : {}) })),
+              .map((st) => ({
+                weight: st.weight,
+                reps: st.reps,
+                time: st.time,
+                ...(st.kind !== 'normal' ? { kind: st.kind } : {}),
+                ...(st.tags?.length ? { tags: [...st.tags] } : {}),
+              })),
           }));
           set((s) => {
             s.routines.unshift({ id, name, items, createdAt: Date.now() });
@@ -302,7 +308,13 @@ export const useStore = create<Store>()(
                 // 그 기구의 이전 기록(회색 힌트)을 보여 줍니다.
                 const sameMachine = e.variantId === item.variantId && (!item.grip || e.grip === item.grip);
                 e.sets = (item.sets.length ? item.sets : [{ weight: null, reps: null, time: null }]).map((p) =>
-                  newSet({ weight: sameMachine ? p.weight : null, reps: p.reps, time: p.time, kind: p.kind ?? 'normal' }),
+                  newSet({
+                    weight: sameMachine ? p.weight : null,
+                    reps: p.reps,
+                    time: p.time,
+                    kind: p.kind ?? 'normal',
+                    ...(p.tags?.length ? { tags: [...p.tags] } : {}),
+                  }),
                 );
                 w.exercises.push(e);
               }
@@ -313,7 +325,7 @@ export const useStore = create<Store>()(
                 const e = makeEntry(s, x.exerciseId, gymId, x.variantId, x.grip);
                 e.restSec = x.restSec;
                 if (x.superset) e.superset = x.superset;
-                e.sets = x.sets.filter((st) => st.done).map((st) => newSet({ kind: st.kind }));
+                e.sets = x.sets.filter((st) => st.done).map((st) => newSet({ kind: st.kind, ...(st.tags?.length ? { tags: [...st.tags] } : {}) }));
                 if (e.sets.length === 0) e.sets = [newSet()];
                 w.exercises.push(e);
               }

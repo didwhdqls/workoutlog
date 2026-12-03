@@ -12,7 +12,7 @@ import { findPRs, fmtVolume, latestBodyweight, workoutSetCount, workoutVolumeKg 
 import { dayKey, dayLabel, parseDayKey, workoutsByDay } from '../lib/calendar';
 import { fmtDate, fmtDurationLong, fmtSet, fmtTime, variantName } from '../lib/util';
 import { useMaps, useStore } from '../store';
-import { GRIP_LABEL, SET_KIND_TAG, type Workout } from '../types';
+import { GRIP_LABEL, SET_TAG_TAG, type Workout } from '../types';
 
 export function WorkoutCard({ w }: { w: Workout }) {
   const maps = useMaps();
@@ -317,7 +317,12 @@ export function WorkoutDetail() {
                   <div key={s.id} className="set-line">
                     <span className="n">{s.kind === 'warmup' ? 'W' : s.kind === 'drop' ? '↳' : ++n}</span>
                     <span>{fmtSet(s, ex?.track ?? 'weight', v?.unit)}</span>
-                    {SET_KIND_TAG[s.kind] && <span className="tag">{SET_KIND_TAG[s.kind]}</span>}
+                    {s.kind === 'drop' && <span className="tag">드롭</span>}
+                    {s.tags?.map((t) => (
+                      <span key={t} className="tag">
+                        {SET_TAG_TAG[t]}
+                      </span>
+                    ))}
                     {prs.get(s.id)?.map((l) => (
                       <span key={l} className="pr-badge">
                         <Icon name="trophy" size={12} /> {l}

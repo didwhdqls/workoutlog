@@ -19,7 +19,8 @@ import { unlockAudio } from '../lib/sound';
 import { supersetInfo, type SupersetInfo } from '../lib/superset';
 import { fmtDuration, fmtNum, fmtRest, fmtShortDate, variantName } from '../lib/util';
 import { useMaps, useStore } from '../store';
-import { SET_KINDS, SET_KIND_LABEL, SET_KIND_SHORT, type SetEntry, type Workout, type WorkoutExercise } from '../types';
+import type { SetEntry, Workout, WorkoutExercise } from '../types';
+import { SetNoButton, setTypeActions } from '../components/SetType';
 
 
 export function Elapsed({ since }: { since: number }) {
@@ -258,8 +259,6 @@ export function ActiveWorkout() {
   );
 }
 
-const KIND_LABEL = SET_KIND_LABEL;
-const KIND_SHORT = SET_KIND_SHORT;
 
 function ExerciseCard({
   entry,
@@ -477,9 +476,7 @@ function ExerciseCard({
               <Fragment key={s.id}>
               <tr className={(s.done ? 'done' : '') + (s.kind === 'drop' ? ' drop-row' : '')}>
                 <td>
-                  <button className={'set-no ' + s.kind} onClick={() => setSetMenuFor(s)} aria-label={`세트 ${labels[i]} 메뉴`}>
-                    {s.kind === 'normal' || s.kind === 'warmup' ? labels[i] : KIND_SHORT[s.kind]}
-                  </button>
+                  <SetNoButton s={s} label={labels[i]} onClick={() => setSetMenuFor(s)} />
                 </td>
                 <td>
                   {s.kind === 'drop' && !(p?.kind === 'drop') ? (
@@ -629,11 +626,7 @@ function ExerciseCard({
           title={`세트 ${labels[entry.sets.indexOf(setMenuFor)] ?? ''}`}
           onClose={() => setSetMenuFor(null)}
           actions={[
-            ...SET_KINDS.map((k) => ({
-              label: KIND_LABEL[k],
-              active: setMenuFor.kind === k,
-              onClick: () => a().updateSet(entry.id, setMenuFor.id, { kind: k }),
-            })),
+            ...setTypeActions(setMenuFor, (n) => a().updateSet(entry.id, setMenuFor.id, { kind: n.kind, tags: n.tags })),
             ...(setMenuFor.kind !== 'warmup'
               ? [{ label: '이 세트 뒤에 드롭 세트 추가', onClick: () => a().addDropSet(entry.id, setMenuFor.id) }]
               : []),

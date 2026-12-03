@@ -15,10 +15,9 @@ import { fromInputs, toDateInput, toTimeInput } from '../components/WhenSheet';
 import { defaultVariantId, isPerSide, latestBodyweight, loadMode } from '../lib/stats';
 import { newSet, uid, variantName } from '../lib/util';
 import { useMaps, useStore } from '../store';
-import { SET_KINDS, SET_KIND_LABEL, SET_KIND_SHORT, type SetEntry, type WeightUnit, type Workout, type WorkoutExercise } from '../types';
+import type { SetEntry, WeightUnit, Workout, WorkoutExercise } from '../types';
+import { SetNoButton, setTypeActions } from '../components/SetType';
 
-const KIND_LABEL = SET_KIND_LABEL;
-const KIND_SHORT = SET_KIND_SHORT;
 
 
 /** 완료한 운동 기록 고치기 (/history/:id/edit). 저장 전까지는 초안만 바뀜 */
@@ -305,9 +304,7 @@ function EditCard({
             <Fragment key={s.id}>
             <tr className={s.kind === 'drop' ? 'drop-row' : ''}>
               <td>
-                <button className={'set-no ' + s.kind} onClick={() => setSetMenuFor(s)} aria-label={`세트 ${labels[i]} 메뉴`}>
-                  {s.kind === 'normal' || s.kind === 'warmup' ? labels[i] : KIND_SHORT[s.kind]}
-                </button>
+                <SetNoButton s={s} label={labels[i]} onClick={() => setSetMenuFor(s)} />
               </td>
               {track === 'weight' && (
                 <td>
@@ -395,11 +392,7 @@ function EditCard({
           title={`세트 ${labels[entry.sets.findIndex((x) => x.id === setMenuFor.id)] ?? ''}`}
           onClose={() => setSetMenuFor(null)}
           actions={[
-            ...SET_KINDS.map((k) => ({
-              label: KIND_LABEL[k],
-              active: setMenuFor.kind === k,
-              onClick: () => updSet(setMenuFor.id, { kind: k }),
-            })),
+            ...setTypeActions(setMenuFor, (n) => updSet(setMenuFor.id, { kind: n.kind, tags: n.tags })),
             { label: '세트 삭제', danger: true, onClick: () => onChange((e) => ({ ...e, sets: e.sets.filter((x) => x.id !== setMenuFor.id) })) },
           ]}
         />

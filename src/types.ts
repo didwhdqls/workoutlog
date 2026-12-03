@@ -123,19 +123,20 @@ export const GRIP_LABEL: Record<Grip, string> = {
 };
 
 // ─── 기록 ────────────────────────────────────────────────────
-/** restpause: 레스트-포즈 세트 (짧게 쉬고 같은 무게로 이어서). 지금은 표시용으로 일반 세트와 똑같이 셈 */
-export type SetKind = 'normal' | 'warmup' | 'drop' | 'failure' | 'restpause';
-export const SET_KINDS: SetKind[] = ['normal', 'warmup', 'drop', 'restpause', 'failure'];
-export const SET_KIND_LABEL: Record<SetKind, string> = {
-  normal: '일반 세트',
-  warmup: '워밍업',
-  drop: '드롭 세트',
-  restpause: '레스트-포즈 세트',
-  failure: '실패 지점까지',
-};
-export const SET_KIND_SHORT: Record<SetKind, string> = { normal: '', warmup: 'W', drop: 'D', restpause: 'R', failure: 'F' };
+/** 세트 종류 (하나만): 일반 · 워밍업 · 드롭 */
+export type SetKind = 'normal' | 'warmup' | 'drop';
+export const SET_KINDS: SetKind[] = ['normal', 'warmup', 'drop'];
+export const SET_KIND_LABEL: Record<SetKind, string> = { normal: '일반 세트', warmup: '워밍업', drop: '드롭 세트' };
+/**
+ * 세트 표시 (여러 개 가능, 집계에는 영향 없음): 레스트-포즈(짧게 쉬고 같은 무게로 이어서) · 실패 지점까지.
+ * 예: 드롭 세트 + 레스트-포즈 + 실패
+ */
+export type SetTag = 'restpause' | 'failure';
+export const SET_TAGS: SetTag[] = ['restpause', 'failure'];
+export const SET_TAG_LABEL: Record<SetTag, string> = { restpause: '레스트-포즈', failure: '실패 지점까지' };
+export const SET_TAG_SHORT: Record<SetTag, string> = { restpause: 'R', failure: 'F' };
 /** 기록 화면 태그 */
-export const SET_KIND_TAG: Partial<Record<SetKind, string>> = { drop: '드롭', restpause: '레스트-포즈', failure: '실패' };
+export const SET_TAG_TAG: Record<SetTag, string> = { restpause: '레스트-포즈', failure: '실패' };
 
 export interface SetEntry {
   id: string;
@@ -145,6 +146,8 @@ export interface SetEntry {
   time: number | null;
   done: boolean;
   kind: SetKind;
+  /** 표시 (레스트-포즈·실패). 여러 개 가능 */
+  tags?: SetTag[];
   /** 체감 RPE (6~10, 0.5 단위). 있으면 RIR = 10 − RPE 로 씀 */
   rpe?: number;
   /** (예전 방식) 직접 고친 RIR. rpe가 있으면 무시 */
@@ -198,6 +201,8 @@ export interface PlannedSet {
   time: number | null;
   /** 세트 종류 (없으면 일반) */
   kind?: SetKind;
+  /** 표시 (레스트-포즈·실패) */
+  tags?: SetTag[];
 }
 
 export interface RoutineItem {

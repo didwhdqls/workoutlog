@@ -611,8 +611,9 @@ const SPEC: ExSpec[] = [
  * v21: 스쿼트 프레스 추가
  * v22: 원레그 레그 프레스·원레그 스쿼트 프레스 추가
  * v23: 프론트 레이즈 추가
+ * v24: 세트 종류 '실패 지점까지'·'레스트-포즈'를 표시(tags)로 옮김 (드롭과 함께 붙일 수 있게)
  */
-export const SEED_VERSION = 23;
+export const SEED_VERSION = 24;
 
 /** v21: 스쿼트 기구 → 스쿼트 프레스 운동의 기구 */
 export const SEED_V21_MOVE: Record<string, string> = {

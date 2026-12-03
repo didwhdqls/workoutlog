@@ -15,7 +15,8 @@ import { defaultVariantId, dropWeight } from '../lib/stats';
 import { linkWithNext, normalizeSupersets, supersetInfo, unlinkSuperset, type SupersetInfo } from '../lib/superset';
 import { fmtRest, uid, unitLabel, variantName } from '../lib/util';
 import { useMaps, useStore } from '../store';
-import { SET_KINDS, SET_KIND_LABEL, SET_KIND_SHORT, type PlannedSet, type Routine, type RoutineItem } from '../types';
+import type { PlannedSet, Routine, RoutineItem } from '../types';
+import { SetNoButton, setTypeActions } from '../components/SetType';
 
 export function Routines() {
   const routines = useStore((s) => s.routines);
@@ -364,9 +365,7 @@ function RoutineItemCard({
             return (
               <tr key={i} className={s.kind === 'drop' ? 'drop-row' : ''}>
                 <td>
-                  <button className={'set-no ' + (s.kind ?? 'normal')} onClick={() => setSetMenuAt(i)} aria-label={`세트 ${labels[i]} 메뉴`}>
-                    {!s.kind || s.kind === 'normal' || s.kind === 'warmup' ? labels[i] : SET_KIND_SHORT[s.kind]}
-                  </button>
+                  <SetNoButton s={s} label={labels[i]} onClick={() => setSetMenuAt(i)} />
                 </td>
                 {track === 'weight' && (
                   <td>
@@ -459,18 +458,7 @@ function RoutineItemCard({
           title={`세트 ${labels[setMenuAt]}`}
           onClose={() => setSetMenuAt(null)}
           actions={[
-            ...SET_KINDS.map((k) => ({
-              label: SET_KIND_LABEL[k],
-              active: (item.sets[setMenuAt].kind ?? 'normal') === k,
-              onClick: () =>
-                setSets((sets) =>
-                  sets.map((x, j) => {
-                    if (j !== setMenuAt) return x;
-                    const { kind: _k, ...rest } = x;
-                    return k === 'normal' ? rest : { ...rest, kind: k };
-                  }),
-                ),
-            })),
+            ...setTypeActions(item.sets[setMenuAt], (n) => setSets((sets) => sets.map((x, j) => (j === setMenuAt ? n : x)))),
             ...(item.sets[setMenuAt].kind !== 'warmup'
               ? [
                   {

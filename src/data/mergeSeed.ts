@@ -1,4 +1,5 @@
 import type { DataState } from '../store';
+import type { SetTag } from '../types';
 import { buildSeed, SEED_V21_MOVE, SEED_V4_HIDDEN, SEED_VERSION, T_BAR_STAND } from './seed';
 
 /** 기본 카탈로그에 새로 추가된 운동/기구를 기존 사용자 데이터에 합칩니다. (기존 항목은 건드리지 않음) */
@@ -54,6 +55,18 @@ export function mergeSeed(state: DataState): DataState {
     routines = routines.map((r) => ({ ...r, items: r.items.map(moveEntry) }));
     if (active) active = { ...active, exercises: active.exercises.map(moveEntry) };
     variants = variants.filter((v) => !SEED_V21_MOVE[v.id]);
+  }
+
+  // v24: 예전 세트 종류 failure·restpause → 일반 세트 + 표시
+  if ((state.seedVersion ?? 0) < 24) {
+    const fix = <T extends { kind?: string; tags?: SetTag[] }>(s: T): T => {
+      if (s.kind !== 'failure' && s.kind !== 'restpause') return s;
+      const tag = s.kind as SetTag;
+      return { ...s, kind: 'normal', tags: [...(s.tags ?? []).filter((t) => t !== tag), tag] };
+    };
+    workouts = workouts.map((w) => ({ ...w, exercises: w.exercises.map((e) => ({ ...e, sets: e.sets.map(fix) })) }));
+    routines = routines.map((r) => ({ ...r, items: r.items.map((it) => ({ ...it, sets: it.sets.map(fix) })) }));
+    if (active) active = { ...active, exercises: active.exercises.map((e) => ({ ...e, sets: e.sets.map(fix) })) };
   }
 
   return { ...state, exercises: exercisesV18, variants, workouts, routines, active, seedVersion: SEED_VERSION };
