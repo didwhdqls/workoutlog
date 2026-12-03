@@ -327,9 +327,12 @@ function ExerciseCard({
   };
   const [showNote, setShowNote] = useState(!!entry.note);
 
+  // 루틴으로 하는 중이면 그 루틴으로 했던 기록을 먼저
+  const routineId = useStore((s) => s.active?.routineId ?? null);
+  const routineName = useStore((s) => (routineId ? s.routines.find((r) => r.id === routineId)?.name : undefined));
   const prev = useMemo(
-    () => findPrevious(workouts, entry.exerciseId, entry.variantId, entry.grip),
-    [workouts, entry.exerciseId, entry.variantId, entry.grip],
+    () => findPrevious(workouts, entry.exerciseId, entry.variantId, entry.grip, routineId),
+    [workouts, entry.exerciseId, entry.variantId, entry.grip, routineId],
   );
   const prevSets = prev?.entry.sets.filter((s) => s.done) ?? [];
 
@@ -435,7 +438,8 @@ function ExerciseCard({
       )}
       {prev && (
         <div className="tiny faint" style={{ padding: '4px 6px 0' }}>
-          이 기구{entry.grip ? ` · ${gripText(entry.grip)}` : ''} 지난 기록 · {fmtShortDate(prev.workout.startedAt)}
+          {prev.sameRoutine ? `${routineName ?? '이 루틴'} 루틴 · ` : ''}이 기구{entry.grip ? ` · ${gripText(entry.grip)}` : ''} 지난 기록 ·{' '}
+          {fmtShortDate(prev.workout.startedAt)}
         </div>
       )}
       {!bw && loadMode(entry, exercise, variant) !== 'external' && (

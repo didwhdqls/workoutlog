@@ -489,7 +489,8 @@ export const useStore = create<Store>()(
               // 빈 칸이면 이전 기록(같은 기구) 값으로 채웁니다.
               // (화면의 회색 힌트와 같은 순서: 지난번 같은 세트 → 바로 위 세트 → 지난번 마지막 세트)
               const idx = e.sets.indexOf(st);
-              const prevSets = findPrevious(history(s), e.exerciseId, e.variantId, e.grip)?.entry.sets.filter((x) => x.done) ?? [];
+              const prevSets =
+                findPrevious(history(s), e.exerciseId, e.variantId, e.grip, s.active?.routineId)?.entry.sets.filter((x) => x.done) ?? [];
               const prev = prevSets[idx];
               const last = prevSets[prevSets.length - 1];
               const above = e.sets[idx - 1];

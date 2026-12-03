@@ -142,17 +142,30 @@ export function latestBodyweight(workouts: Workout[]): number | null {
 export const workoutBw = (w: Workout, fallback: number | null | undefined) => w.bodyweightKg ?? fallback ?? null;
 
 // ─── "이전 기록" ─────────────────────────────────────────────
-/** 같은 운동 + 같은 기구로 가장 최근에 한 기록. 기구가 다르면 무게감이 다르므로 섞지 않습니다. */
+/**
+ * 같은 운동 + 같은 기구로 가장 최근에 한 기록. 기구가 다르면 무게감이 다르므로 섞지 않습니다.
+ * routineId를 주면 그 루틴으로 한 기록을 먼저 찾고, 없으면 루틴 상관없이 찾습니다 (sameRoutine으로 구분).
+ */
 export function findPrevious(
   workouts: Workout[],
   exerciseId: string,
   variantId: string | null,
   grip?: Grip | null,
-): { workout: Workout; entry: WorkoutExercise } | null {
+  routineId?: string | null,
+): { workout: Workout; entry: WorkoutExercise; sameRoutine: boolean } | null {
+  if (routineId) {
+    const hit = findPrevious(
+      workouts.filter((w) => w.routineId === routineId),
+      exerciseId,
+      variantId,
+      grip,
+    );
+    if (hit) return { ...hit, sameRoutine: true };
+  }
   for (const w of workouts) {
     for (const entry of w.exercises) {
       if (entry.exerciseId === exerciseId && entry.variantId === variantId && sameGrip(entry.grip, grip) && entry.sets.some((s) => s.done)) {
-        return { workout: w, entry };
+        return { workout: w, entry, sameRoutine: false };
       }
     }
   }
