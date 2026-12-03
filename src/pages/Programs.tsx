@@ -17,6 +17,7 @@ import {
   type ProgramAnalysis,
   type RecoveryIssue,
 } from '../lib/program';
+import { programToday, yesterday } from '../lib/programToday';
 import { uid } from '../lib/util';
 import { useMaps, useStore } from '../store';
 import type { MuscleGroup, Program, Routine } from '../types';
@@ -129,10 +130,18 @@ export function Programs() {
 
 function ProgramCard({ p, routines, weekStart }: { p: Program; routines: Map<string, Routine>; weekStart: 0 | 1 }) {
   const a = useAnalysis(p);
+  const current = useStore((s) => s.settings.program?.id === p.id);
   return (
-    <Link to={`/programs/${p.id}`} className="card" style={{ display: 'block' }}>
-      <div style={{ fontWeight: 700, fontSize: 16 }} className="ellipsis">
-        {p.name}
+    <Link to={`/programs/${p.id}`} className="card" style={{ display: 'block', boxShadow: current ? 'inset 0 0 0 2px var(--accent)' : undefined }}>
+      <div className="row" style={{ gap: 6 }}>
+        <div style={{ fontWeight: 700, fontSize: 16 }} className="ellipsis grow">
+          {p.name}
+        </div>
+        {current && (
+          <span className="tiny" style={{ color: 'var(--accent)', fontWeight: 700, flex: 'none' }}>
+            진행 중
+          </span>
+        )}
       </div>
       <div className="tiny muted" style={{ marginTop: 2 }}>
         {p.days.length}일 사이클 · 주 {fmtSets(a.perWeek)}회 운동 · <IssueSummary a={a} />
@@ -318,6 +327,8 @@ export function ProgramEdit() {
         통계 화면과 같은 기준이에요. 운동의 주 타깃 부위에만 1세트로 세고, 보조 부위는 세지 않아요 (회복 점검에서만 0.5세트로 넣어요).
       </p>
 
+      {!isNew && stored && <ProgressControls p={stored} />}
+
       {!isNew && (
         <button
           className="btn danger block"
@@ -445,6 +456,86 @@ function RowCells({ a, sub }: { a: ProgramAnalysis; sub: (typeof a.subs)[number]
           </span>
         );
       })}
+    </>
+  );
+}
+
+/** 프로그램 진행: 홈에서 오늘 루틴을 추천받기 */
+function ProgressControls({ p }: { p: Program }) {
+  const progress = useStore((s) => s.settings.program);
+  const updateSettings = useStore((s) => s.updateSettings);
+  const programs = useStore((s) => s.programs ?? []);
+  const workouts = useStore((s) => s.workouts);
+  const weekStart = useStore((s) => s.settings.weekStart);
+  const routines = useRoutineMap();
+  const [picking, setPicking] = useState(false);
+  const current = progress?.id === p.id;
+  const N = p.days.length;
+  const weekly = N === 7;
+  const plan = current ? programToday(progress, programs, routines, workouts, weekStart) : null;
+  const setStart = (i: number) => updateSettings({ program: { id: p.id, next: i, at: yesterday() } });
+  const slotName = (i: number) => {
+    const r = p.days[i] ? routines.get(p.days[i]!) : undefined;
+    return `${dayLabel(i, N, weekStart)} · ${r?.name ?? '휴식'}`;
+  };
+
+  return (
+    <>
+      <div className="section-title">진행</div>
+      <div className="card">
+        {current ? (
+          <>
+            <div className="small" style={{ fontWeight: 700, color: 'var(--accent)' }}>
+              진행 중 · 홈에서 오늘 할 루틴을 추천해요
+            </div>
+            {plan && (
+              <div className="small muted" style={{ marginTop: 4 }}>
+                {plan.doneToday
+                  ? `오늘 운동 완료 · 다음은 ${plan.weekly ? (plan.next ? slotName(plan.next.idx) : '-') : slotName(plan.idx)}`
+                  : `오늘: ${slotName(plan.idx)}`}
+              </div>
+            )}
+            <div className="row" style={{ gap: 8, marginTop: 10 }}>
+              {!weekly && (
+                <button className="btn sm grow" onClick={() => setPicking(true)}>
+                  오늘 위치 바꾸기
+                </button>
+              )}
+              <button className="btn sm grow" onClick={() => updateSettings({ program: null })}>
+                진행 그만하기
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="small muted">
+              {weekly
+                ? '진행하면 요일에 맞춰 홈에 오늘 할 루틴이 떠요.'
+                : `진행하면 순서대로 홈에 오늘 할 루틴이 떠요. 하루를 빼먹어도 다음 루틴이 기다려요.`}
+              {progress && ' 지금 진행 중인 다른 프로그램은 멈춰요.'}
+            </div>
+            <button
+              className="btn primary block"
+              style={{ marginTop: 10 }}
+              disabled={!p.days.some(Boolean)}
+              onClick={() => (weekly ? setStart(0) : setPicking(true))}
+            >
+              이 프로그램 진행하기
+            </button>
+          </>
+        )}
+      </div>
+      {picking && (
+        <ActionSheet
+          title="오늘은 몇째 날인가요?"
+          onClose={() => setPicking(false)}
+          actions={p.days.map((_, i) => ({
+            label: slotName(i),
+            active: !!plan && !plan.doneToday && plan.idx === i,
+            onClick: () => setStart(i),
+          }))}
+        />
+      )}
     </>
   );
 }

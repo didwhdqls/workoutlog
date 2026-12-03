@@ -234,6 +234,13 @@ export interface Program {
   createdAt: number;
 }
 
+/** 진행 중인 프로그램. next·at은 7일이 아닌 사이클에서만 씀 (다음에 할 칸, 마지막으로 칸을 넘긴 때) */
+export interface ProgramProgress {
+  id: string;
+  next: number;
+  at: number;
+}
+
 export interface Settings {
   defaultRestSec: number;
   sound: boolean;
@@ -241,6 +248,8 @@ export interface Settings {
   soundOpts?: import('./lib/sound').SoundOptions;
   vibrate: boolean;
   lastGymId: string | null;
+  /** 진행 중인 프로그램 (홈에 오늘 루틴 추천) */
+  program?: ProgramProgress | null;
   /** 주 시작 요일: 1 = 월요일, 0 = 일요일 */
   weekStart: 0 | 1;
 }

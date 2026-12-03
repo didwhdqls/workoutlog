@@ -7,6 +7,7 @@ import { buildSeed, SEED_VERSION } from './data/seed';
 import { convertWeight, dropWeight, findPrevious, lastGrip, latestBodyweight, pickVariant } from './lib/stats';
 import { defaultWorkoutName, newSet, uid } from './lib/util';
 import { linkWithNext, normalizeSupersets, unlinkSuperset } from './lib/superset';
+import { advanceProgress } from './lib/programToday';
 import type {
   Exercise,
   Grip,
@@ -246,6 +247,7 @@ export const useStore = create<Store>()(
         deleteProgram: (id) =>
           set((s) => {
             s.programs = (s.programs ?? []).filter((p) => p.id !== id);
+            if (s.settings.program?.id === id) s.settings.program = null;
           }),
         routineFromWorkout: (workoutId, name) => {
           const w = get().workouts.find((x) => x.id === workoutId);
@@ -516,7 +518,18 @@ export const useStore = create<Store>()(
           if (exercises.length === 0) return null;
           // 지난 날짜로 기록한 운동은 정해 둔 끝 시각, 아니면 지금
           const done: Workout = { ...a, exercises, endedAt: a.endedAt ?? Date.now() };
+          // 진행 중인 프로그램의 루틴이면 다음 칸으로
+          const st = get();
+          const moved = advanceProgress(
+            st.settings.program,
+            st.programs ?? [],
+            new Map(st.routines.map((r) => [r.id, r])),
+            st.workouts,
+            st.settings.weekStart,
+            done,
+          );
           set((s) => {
+            if (moved) s.settings.program = moved;
             s.workouts = sortWorkouts([done, ...s.workouts]);
             s.active = null;
             s.rest = null;

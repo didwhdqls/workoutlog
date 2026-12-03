@@ -15,6 +15,7 @@ import { RoutineLine } from '../components/RoutineSummary';
 import { BodyMap, FatigueList } from '../components/BodyMap';
 import { RECOVERY_NOTE, fatigueAt } from '../lib/fatigue';
 import { WorkoutCard } from './History';
+import { ProgramTodayCard } from '../components/ProgramToday';
 
 export function Home() {
   const active = useStore((s) => s.active);
@@ -93,6 +94,7 @@ export function Home() {
           </button>
         </>
       )}
+      {!active && <ProgramTodayCard fatigue={fatigue} onStart={(id) => start(id)} />}
       {backdating && (
         <WhenSheet
           title="언제 한 운동인가요?"
