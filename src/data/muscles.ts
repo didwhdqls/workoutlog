@@ -91,6 +91,7 @@ const SEED_SUB: Record<string, SubMuscle> = {
   'shoulder-press': 'front-delt',
   'lateral-raise': 'side-delt',
   'one-arm-lateral-raise': 'side-delt',
+  'front-raise': 'front-delt',
   'rear-delt-fly': 'rear-delt',
   'face-pull': 'rear-delt',
   shrug: 'traps',

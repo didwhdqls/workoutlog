@@ -96,6 +96,7 @@ export const SECONDARY: Record<string, SubMuscle[]> = {
 
   'overhead-press': ['triceps', 'side-delt', 'upper-chest'],
   'shoulder-press': ['triceps', 'side-delt'],
+  'front-raise': ['upper-chest'],
   'face-pull': ['mid-back', 'traps'],
   'rear-delt-fly': ['mid-back'],
   shrug: ['forearms'],

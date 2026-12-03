@@ -468,6 +468,8 @@ const SPEC: ExSpec[] = [
     muscle: 'shoulders',
     v: [e('cable'), e('dumbbell'), g('stack')],
   },
+  // v23: 전면 삼각 고립 운동. 덤벨은 한쪽 무게(볼륨 ×2), 원판은 '기타'로
+  { id: 'front-raise', name: '프론트 레이즈', muscle: 'shoulders', v: [e('dumbbell'), e('cable'), e('barbell'), e('other', '원판')] },
   { id: 'rear-delt-fly', name: '리어 델트 플라이', muscle: 'shoulders', v: [e('dumbbell'), e('cable'), ...stackAll()] },
   { id: 'face-pull', name: '페이스 풀', muscle: 'shoulders', v: [e('cable')] },
   { id: 'shrug', name: '슈러그', muscle: 'back', v: [e('barbell'), e('dumbbell'), e('smith')] },
@@ -608,8 +610,9 @@ const SPEC: ExSpec[] = [
  * v20: 스쿼트에 스쿼트 프레스 기구 (v21에서 별도 운동으로 옮김)
  * v21: 스쿼트 프레스 추가
  * v22: 원레그 레그 프레스·원레그 스쿼트 프레스 추가
+ * v23: 프론트 레이즈 추가
  */
-export const SEED_VERSION = 22;
+export const SEED_VERSION = 23;
 
 /** v21: 스쿼트 기구 → 스쿼트 프레스 운동의 기구 */
 export const SEED_V21_MOVE: Record<string, string> = {
