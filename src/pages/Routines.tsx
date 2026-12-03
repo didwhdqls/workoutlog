@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ask } from '../components/Dialog';
 import { ExercisePicker } from '../components/ExercisePicker';
@@ -12,6 +12,7 @@ import { RoutineTabs } from './Programs';
 import { ActionSheet } from '../components/Sheet';
 import { VariantPicker } from '../components/VariantPicker';
 import { defaultVariantId, dropWeight } from '../lib/stats';
+import { linkWithNext, normalizeSupersets, supersetInfo, unlinkSuperset, type SupersetInfo } from '../lib/superset';
 import { fmtRest, uid, unitLabel, variantName } from '../lib/util';
 import { useMaps, useStore } from '../store';
 import { SET_KINDS, SET_KIND_LABEL, SET_KIND_SHORT, type PlannedSet, type Routine, type RoutineItem } from '../types';
@@ -109,6 +110,7 @@ export function RoutineEdit() {
 
   const maps = useMaps();
   const [reordering, setReordering] = useState(false);
+  const ssInfo = useMemo(() => supersetInfo(draft.items), [draft.items]);
 
   const save = () => {
     const r = { ...draft, name: draft.name.trim() || '새 루틴' };
@@ -167,6 +169,9 @@ export function RoutineEdit() {
         <RoutineItemCard
           key={it.id}
           item={it}
+          ss={ssInfo.get(it.id)}
+          onLinkNext={() => update((r) => ({ ...r, items: linkWithNext(r.items, it.id) }))}
+          onUnlink={() => update((r) => ({ ...r, items: unlinkSuperset(r.items, it.id) }))}
           first={i === 0}
           last={i === draft.items.length - 1}
           onChange={(fn) => updateItem(it.id, fn)}
@@ -175,10 +180,10 @@ export function RoutineEdit() {
               const items = [...r.items];
               const j = i + dir;
               [items[i], items[j]] = [items[j], items[i]];
-              return { ...r, items };
+              return { ...r, items: normalizeSupersets(items) };
             })
           }
-          onRemove={() => update((r) => ({ ...r, items: r.items.filter((x) => x.id !== it.id) }))}
+          onRemove={() => update((r) => ({ ...r, items: normalizeSupersets(r.items.filter((x) => x.id !== it.id)) }))}
           onReorder={() => setReordering(true)}
         />
       ))}
@@ -192,7 +197,7 @@ export function RoutineEdit() {
           onSave={(ids) =>
             update((r) => {
               const byId = new Map(r.items.map((x) => [x.id, x]));
-              return { ...r, items: ids.map((id) => byId.get(id)!).filter(Boolean) };
+              return { ...r, items: normalizeSupersets(ids.map((id) => byId.get(id)!).filter(Boolean)) };
             })
           }
           onClose={() => setReordering(false)}
@@ -263,6 +268,9 @@ export function RoutineEdit() {
 
 function RoutineItemCard({
   item,
+  ss,
+  onLinkNext,
+  onUnlink,
   first,
   last,
   onChange,
@@ -271,6 +279,9 @@ function RoutineItemCard({
   onReorder,
 }: {
   item: RoutineItem;
+  ss?: SupersetInfo;
+  onLinkNext: () => void;
+  onUnlink: () => void;
   first: boolean;
   last: boolean;
   onChange: (fn: (it: RoutineItem) => RoutineItem) => void;
@@ -305,7 +316,13 @@ function RoutineItemCard({
   };
 
   return (
-    <div className="ex-card">
+    <div className={'ex-card' + (ss ? ' superset' + (ss.pos < ss.size - 1 ? ' ss-open' : '') + (ss.pos > 0 ? ' ss-cont' : '') : '')}>
+      {ss && (
+        <div className="ss-badge">
+          슈퍼세트 {ss.letter} · {ss.pos + 1}/{ss.size}
+          {ss.pos < ss.size - 1 ? ' · 쉬지 않고 다음 운동으로' : ' · 한 바퀴 끝나면 휴식'}
+        </div>
+      )}
       <div className="ex-card-head">
         <div className="grow">
           <div className="ex-name">{exercise?.name}</div>
@@ -425,6 +442,8 @@ function RoutineItemCard({
           onClose={() => setMenu(false)}
           actions={[
             { label: '운동 바꾸기', onClick: () => setReplacing(true) },
+            ...(!last && !(ss && ss.pos < ss.size - 1) ? [{ label: '다음 운동과 슈퍼세트로 묶기', onClick: onLinkNext }] : []),
+            ...(ss ? [{ label: `슈퍼세트 ${ss.letter}에서 빼기`, onClick: onUnlink }] : []),
             ...(!(first && last) ? [{ label: '순서 바꾸기…', onClick: onReorder }] : []),
             ...(!first ? [{ label: '위로 이동', onClick: () => onMove(-1) }] : []),
             ...(!last ? [{ label: '아래로 이동', onClick: () => onMove(1) }] : []),

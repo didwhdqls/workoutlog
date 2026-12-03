@@ -12,6 +12,8 @@ const WORK_SEC = 40;
 const TIME_SET_DEFAULT = 60;
 /** 운동 사이 준비 시간: 기구 이동·세팅·워밍업 세트 */
 const SWITCH_SEC = 180;
+/** 슈퍼세트에서 다음 운동 자리로 옮기는 시간 */
+const SS_MOVE_SEC = 30;
 
 export interface RoutinePlan {
   /** 세트 수 (워밍업 0, 드롭은 본 세트와 묶어 1세트) */
@@ -45,9 +47,15 @@ export function planRoutine(r: Routine, ex: Map<string, Exercise>, workouts: Wor
     sets += n;
     drops += it.sets.filter((s) => s.kind === 'drop').length;
     for (const s of it.sets) sec += x?.track === 'time' ? (s.time ?? TIME_SET_DEFAULT) : WORK_SEC;
-    // 운동 안 세트 사이 휴식 (드롭 세트 앞은 쉬지 않음)
-    sec += it.restSec * it.sets.slice(1).filter((s) => s.kind !== 'drop').length;
-    if (i < r.items.length - 1) sec += it.restSec + SWITCH_SEC; // 다음 운동으로 넘어가기 전 휴식·준비
+    const linkedNext = !!it.superset && r.items[i + 1]?.superset === it.superset;
+    if (linkedNext) {
+      // 슈퍼세트 중간 운동: 쉬지 않고 다음 운동으로 (자리 이동 세트당 30초). 휴식은 묶음 마지막 운동에서
+      sec += SS_MOVE_SEC * it.sets.length;
+    } else {
+      // 운동 안 세트 사이 휴식 (드롭 세트 앞은 쉬지 않음)
+      sec += it.restSec * it.sets.slice(1).filter((s) => s.kind !== 'drop').length;
+      if (i < r.items.length - 1) sec += it.restSec + SWITCH_SEC; // 다음 운동으로 넘어가기 전 휴식·준비
+    }
     if (x && x.muscle !== 'cardio') {
       groups.set(x.muscle, (groups.get(x.muscle) ?? 0) + n);
       const main = subMuscleOf(x);

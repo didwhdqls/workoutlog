@@ -16,6 +16,7 @@ import { UnitSwitch } from '../components/UnitSwitch';
 import { WhenSheet, whenText } from '../components/WhenSheet';
 import { dropWeight, findPrevious, isPerSide, loadMode } from '../lib/stats';
 import { unlockAudio } from '../lib/sound';
+import { supersetInfo, type SupersetInfo } from '../lib/superset';
 import { fmtDuration, fmtNum, fmtRest, fmtShortDate, variantName } from '../lib/util';
 import { useMaps, useStore } from '../store';
 import type { SetEntry, SetKind, Workout, WorkoutExercise } from '../types';
@@ -53,6 +54,7 @@ export function ActiveWorkout() {
   const [reordering, setReordering] = useState(false);
   const reorderEntries = useStore((s) => s.reorderEntries);
   const maps = useMaps();
+  const ssInfo = useMemo(() => supersetInfo(active?.exercises ?? []), [active?.exercises]);
   // 완료 직후 기록 화면으로 가는 중이면 홈으로 튕기지 않게
   const finishing = useRef(false);
 
@@ -183,6 +185,7 @@ export function ActiveWorkout() {
         <ExerciseCard
           key={e.id}
           entry={e}
+          ss={ssInfo.get(e.id)}
           index={i}
           total={active.exercises.length}
           gymId={active.gymId}
@@ -260,6 +263,7 @@ const KIND_SHORT: Record<SetKind, string> = { normal: '', warmup: 'W', drop: 'D'
 
 function ExerciseCard({
   entry,
+  ss,
   index,
   total,
   gymId,
@@ -268,6 +272,8 @@ function ExerciseCard({
   onReorder,
 }: {
   entry: WorkoutExercise;
+  /** 슈퍼세트로 묶여 있으면 그 정보 */
+  ss?: SupersetInfo;
   index: number;
   total: number;
   gymId: string | null;
@@ -361,8 +367,28 @@ function ExerciseCard({
       a().stopRest();
       return;
     }
+    let restSec = entry.restSec;
+    let restLabel = exercise?.name ?? '';
+    if (nowDone && ss) {
+      // 슈퍼세트: 같은 바퀴(같은 세트 번호)에 아직 안 한 다음 운동이 있으면 쉬지 않고 그 운동으로
+      const list = a().active?.exercises ?? [];
+      const k = entry.sets.indexOf(s);
+      const nextEx = ss.members
+        .slice(ss.pos + 1)
+        .map((id) => list.find((x) => x.id === id))
+        .find((x) => x && x.sets[k] && !x.sets[k].done);
+      if (nextEx) {
+        a().stopRest();
+        document.getElementById('ex-' + nextEx.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+      // 한 바퀴 끝: 묶음 마지막 운동의 휴식 시간으로 쉼
+      const lastEx = list.find((x) => x.id === ss.members[ss.size - 1]);
+      if (lastEx) restSec = lastEx.restSec;
+      restLabel = `슈퍼세트 ${ss.letter}`;
+    }
     // 지난 날짜 기록은 몰아서 적는 중이라 휴식 타이머를 띄우지 않음
-    if (nowDone && entry.restSec > 0 && a().active?.endedAt == null) a().startRest(entry.restSec, exercise?.name ?? '');
+    if (nowDone && restSec > 0 && a().active?.endedAt == null) a().startRest(restSec, restLabel);
   };
 
   /** 마지막 세트 빼기. 완료한 세트면 한 번 물어봄 */
@@ -376,7 +402,16 @@ function ExerciseCard({
   const fillFromPrev = (s: SetEntry, p: SetEntry) => a().updateSet(entry.id, s.id, { weight: p.weight, reps: p.reps, time: p.time });
 
   return (
-    <div className="ex-card">
+    <div
+      id={'ex-' + entry.id}
+      className={'ex-card' + (ss ? ' superset' + (ss.pos < ss.size - 1 ? ' ss-open' : '') + (ss.pos > 0 ? ' ss-cont' : '') : '')}
+    >
+      {ss && (
+        <div className="ss-badge">
+          슈퍼세트 {ss.letter} · {ss.pos + 1}/{ss.size}
+          {ss.pos < ss.size - 1 ? ' · 쉬지 않고 다음 운동으로' : ' · 한 바퀴 끝나면 휴식'}
+        </div>
+      )}
       <div className="ex-card-head">
         <div className="grow">
           <div className="ex-name">{exercise?.name ?? '삭제된 운동'}</div>
@@ -541,6 +576,10 @@ function ExerciseCard({
             ...(variant ? [{ label: '기구 세팅 메모 수정', onClick: () => setEditVariant(true) }] : []),
             { label: showNote ? '메모 숨기기' : '메모 추가', onClick: () => setShowNote((v) => !v) },
             { label: `휴식 시간 (${fmtRest(entry.restSec)})`, onClick: () => setRestMenu(true) },
+            ...(index < total - 1 && !(ss && ss.pos < ss.size - 1)
+              ? [{ label: '다음 운동과 슈퍼세트로 묶기', onClick: () => a().linkSuperset(entry.id) }]
+              : []),
+            ...(ss ? [{ label: `슈퍼세트 ${ss.letter}에서 빼기`, onClick: () => a().unlinkSuperset(entry.id) }] : []),
             ...(total > 1 ? [{ label: '순서 바꾸기…', onClick: onReorder }] : []),
             ...(index > 0 ? [{ label: '위로 이동', onClick: () => a().moveEntry(entry.id, -1) }] : []),
             ...(index < total - 1 ? [{ label: '아래로 이동', onClick: () => a().moveEntry(entry.id, 1) }] : []),

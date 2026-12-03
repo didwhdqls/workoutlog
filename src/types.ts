@@ -151,6 +151,8 @@ export interface WorkoutExercise {
   sets: SetEntry[];
   restSec: number;
   note?: string;
+  /** 슈퍼세트 묶음 id. 붙어 있는 운동끼리 같은 값이면 한 세트씩 번갈아 하고 한 바퀴 뒤에 쉼 */
+  superset?: string;
 }
 
 export interface Workout {
@@ -198,6 +200,8 @@ export interface RoutineItem {
   grip?: Grip;
   sets: PlannedSet[];
   restSec: number;
+  /** 슈퍼세트 묶음 id (운동 기록과 같은 방식) */
+  superset?: string;
 }
 
 export interface Routine {
