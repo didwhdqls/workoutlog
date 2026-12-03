@@ -123,10 +123,19 @@ export const GRIP_LABEL: Record<Grip, string> = {
 };
 
 // ─── 기록 ────────────────────────────────────────────────────
-export type SetKind = 'normal' | 'warmup' | 'drop' | 'failure';
-export const SET_KINDS: SetKind[] = ['normal', 'warmup', 'drop', 'failure'];
-export const SET_KIND_LABEL: Record<SetKind, string> = { normal: '일반 세트', warmup: '워밍업', drop: '드롭 세트', failure: '실패 지점까지' };
-export const SET_KIND_SHORT: Record<SetKind, string> = { normal: '', warmup: 'W', drop: 'D', failure: 'F' };
+/** restpause: 레스트-포즈 세트 (짧게 쉬고 같은 무게로 이어서). 지금은 표시용으로 일반 세트와 똑같이 셈 */
+export type SetKind = 'normal' | 'warmup' | 'drop' | 'failure' | 'restpause';
+export const SET_KINDS: SetKind[] = ['normal', 'warmup', 'drop', 'restpause', 'failure'];
+export const SET_KIND_LABEL: Record<SetKind, string> = {
+  normal: '일반 세트',
+  warmup: '워밍업',
+  drop: '드롭 세트',
+  restpause: '레스트-포즈 세트',
+  failure: '실패 지점까지',
+};
+export const SET_KIND_SHORT: Record<SetKind, string> = { normal: '', warmup: 'W', drop: 'D', restpause: 'R', failure: 'F' };
+/** 기록 화면 태그 */
+export const SET_KIND_TAG: Partial<Record<SetKind, string>> = { drop: '드롭', restpause: '레스트-포즈', failure: '실패' };
 
 export interface SetEntry {
   id: string;

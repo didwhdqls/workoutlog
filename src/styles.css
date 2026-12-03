@@ -727,6 +727,9 @@ a.list-item:active {
 .set-no.drop {
   color: var(--accent);
 }
+.set-no.restpause {
+  color: #b78cff;
+}
 .set-no.failure {
   color: var(--danger);
 }

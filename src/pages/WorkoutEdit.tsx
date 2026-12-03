@@ -15,10 +15,10 @@ import { fromInputs, toDateInput, toTimeInput } from '../components/WhenSheet';
 import { defaultVariantId, isPerSide, latestBodyweight, loadMode } from '../lib/stats';
 import { newSet, uid, variantName } from '../lib/util';
 import { useMaps, useStore } from '../store';
-import type { SetEntry, SetKind, WeightUnit, Workout, WorkoutExercise } from '../types';
+import { SET_KINDS, SET_KIND_LABEL, SET_KIND_SHORT, type SetEntry, type WeightUnit, type Workout, type WorkoutExercise } from '../types';
 
-const KIND_LABEL: Record<SetKind, string> = { normal: '일반 세트', warmup: '워밍업', drop: '드롭 세트', failure: '실패 지점까지' };
-const KIND_SHORT: Record<SetKind, string> = { normal: '', warmup: 'W', drop: 'D', failure: 'F' };
+const KIND_LABEL = SET_KIND_LABEL;
+const KIND_SHORT = SET_KIND_SHORT;
 
 
 /** 완료한 운동 기록 고치기 (/history/:id/edit). 저장 전까지는 초안만 바뀜 */
@@ -395,7 +395,7 @@ function EditCard({
           title={`세트 ${labels[entry.sets.findIndex((x) => x.id === setMenuFor.id)] ?? ''}`}
           onClose={() => setSetMenuFor(null)}
           actions={[
-            ...(['normal', 'warmup', 'drop', 'failure'] as SetKind[]).map((k) => ({
+            ...SET_KINDS.map((k) => ({
               label: KIND_LABEL[k],
               active: setMenuFor.kind === k,
               onClick: () => updSet(setMenuFor.id, { kind: k }),
