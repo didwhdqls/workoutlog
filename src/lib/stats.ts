@@ -32,12 +32,26 @@ export const e5rmFrom = (oneRm: number) => oneRm / (1 + 5 / 30);
 export const isWorkSet = (s: SetEntry) => s.done && s.kind !== 'warmup';
 
 /**
- * 세트 수로 칠 때의 값: 워밍업 0, 드롭 세트 0.5 (앞 세트에 이어 붙인 연장이라 따로 한 세트만큼은 아님), 나머지 1.
- * 볼륨(kg)에는 드롭 세트도 그대로 들어갑니다.
+ * 세트마다 세트 수로 칠 값. 본 세트와 그 뒤에 이어 붙인 드롭 세트들은 묶어서 1세트로 셉니다
+ * (본 세트가 1, 드롭은 0). 앞에 셀 세트가 없는 드롭(본 세트를 안 했거나 맨 앞)은 그 드롭이 1. 워밍업은 0.
+ * doneOnly면 완료한 세트만 셉니다 (루틴 계획은 false). 볼륨(kg)에는 드롭 세트도 그대로 들어갑니다.
  */
-export const setCount = (s: { kind?: SetKind }) => (s.kind === 'warmup' ? 0 : s.kind === 'drop' ? 0.5 : 1);
-/** 완료한 세트들의 세트 수 합 */
-export const countSets = (sets: SetEntry[]) => sets.reduce((n, s) => n + (s.done ? setCount(s) : 0), 0);
+export function setCounts(sets: { kind?: SetKind; done?: boolean }[], doneOnly = true): number[] {
+  let open = false; // 지금 이어지는 묶음을 이미 1세트로 셌는지
+  return sets.map((s) => {
+    const on = !doneOnly || !!s.done;
+    if (s.kind === 'drop') {
+      if (!on || open) return 0;
+      open = true;
+      return 1;
+    }
+    open = on && s.kind !== 'warmup';
+    return open ? 1 : 0;
+  });
+}
+/** 세트 수 합 (드롭 묶음 = 1세트) */
+export const countSets = (sets: { kind?: SetKind; done?: boolean }[], doneOnly = true) =>
+  setCounts(sets, doneOnly).reduce((a, b) => a + b, 0);
 
 /** 드롭 세트 추천 무게: 바로 앞 세트의 약 80%, 기구 단위에 맞춰 반올림 (kg 2.5 · lb 5 · 칸 1) */
 export const DROP_RATIO = 0.8;

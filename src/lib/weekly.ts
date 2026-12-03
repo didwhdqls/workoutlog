@@ -1,6 +1,6 @@
 import { subMuscleOf, type SubMuscle } from '../data/muscles';
 import type { Exercise, MuscleGroup, Variant, Workout } from '../types';
-import { isWorkSet, loadFactor, loadMode, setCount, setVolumeKg, workoutBw } from './stats';
+import { isWorkSet, loadFactor, loadMode, setCounts, setVolumeKg, workoutBw } from './stats';
 
 // ─── 주 경계 ─────────────────────────────────────────────────
 /** ts 가 속한 주의 시작(자정, 로컬 시간). weekStart 1 = 월요일, 0 = 일요일 */
@@ -62,7 +62,7 @@ const emptyBucket = (): MuscleBucket => ({ sets: 0, volumeKg: 0, subs: new Map()
 
 /**
  * 세트 수 규칙 (플릭과 비슷하게):
- *  - 완료 체크한 세트만, 워밍업 세트는 제외, 드롭 세트는 0.5세트
+ *  - 완료 체크한 세트만, 워밍업 세트는 제외, 본 세트와 이어진 드롭 세트들은 묶어서 1세트
  *  - 운동의 주 타깃 부위 1곳에만 1세트로 셈 (보조 근육 분배 없음)
  *  - 유산소는 세트 대신 시간으로 따로 집계
  */
@@ -93,15 +93,16 @@ export function computeWeek(
       const mode = loadMode(entry, x, v);
       const f = loadFactor(x ?? entry.exerciseId, v);
       const sub = subMuscleOf(x);
+      const counts = setCounts(entry.sets);
 
-      for (const s of entry.sets) {
+      for (const [i, s] of entry.sets.entries()) {
         if (!isWorkSet(s)) continue;
         if (muscle === 'cardio') {
           out.cardioSec += s.time ?? 0;
           continue;
         }
         const kg = setVolumeKg(s, mode, unit, bw, f);
-        const c = setCount(s);
+        const c = counts[i];
         const b = out.muscles.get(muscle) ?? emptyBucket();
         b.sets += c;
         b.volumeKg += kg;
@@ -165,10 +166,11 @@ export function periodSeries(
       const unit = v?.unit || 'kg';
       const mode = loadMode(entry, x, v);
       const f = loadFactor(x ?? entry.exerciseId, v);
-      for (const s of entry.sets) {
+      const counts = setCounts(entry.sets);
+      for (const [i, s] of entry.sets.entries()) {
         if (!isWorkSet(s)) continue;
         touched = true;
-        p.sets += setCount(s);
+        p.sets += counts[i];
         p.volumeKg += setVolumeKg(s, mode, unit, bw, f);
       }
     }

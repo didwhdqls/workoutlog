@@ -1,7 +1,7 @@
 import { subMuscleOf, type SubMuscle } from '../data/muscles';
 import type { Exercise, MuscleGroup, Routine, Workout } from '../types';
 import { exerciseLoad } from './fatigue';
-import { setCount } from './stats';
+import { countSets } from './stats';
 
 /**
  * 루틴 미리 보기: 예상 운동 시간과 자극 부위.
@@ -14,7 +14,7 @@ const TIME_SET_DEFAULT = 60;
 const SWITCH_SEC = 180;
 
 export interface RoutinePlan {
-  /** 세트 수 (워밍업 0, 드롭 0.5) */
+  /** 세트 수 (워밍업 0, 드롭은 본 세트와 묶어 1세트) */
   sets: number;
   /** 드롭 세트 개수 */
   drops: number;
@@ -40,8 +40,8 @@ export function planRoutine(r: Routine, ex: Map<string, Exercise>, workouts: Wor
   r.items.forEach((it, i) => {
     const x = ex.get(it.exerciseId);
     if (!it.sets.length) return;
-    // 워밍업 0, 드롭 0.5세트 (통계와 같은 기준)
-    const n = it.sets.reduce((t, s) => t + setCount(s), 0);
+    // 워밍업 0, 본 세트 + 드롭 묶음 = 1세트 (통계와 같은 기준)
+    const n = countSets(it.sets, false);
     sets += n;
     drops += it.sets.filter((s) => s.kind === 'drop').length;
     for (const s of it.sets) sec += x?.track === 'time' ? (s.time ?? TIME_SET_DEFAULT) : WORK_SEC;
@@ -79,8 +79,7 @@ export function fmtMinutes(m: number): string {
   return m % 60 ? `${h}시간 ${m % 60}분` : `${h}시간`;
 }
 
-/** "12세트" / "12세트 + 드롭 2" (드롭은 세트 수에 0.5로 들어가 있어서 빼고 따로 표시) */
+/** "12세트" / "12세트 (드롭 2)" — 드롭은 본 세트와 묶어 세트 수에 따로 들어가지 않음 */
 export function fmtPlanSets(p: Pick<RoutinePlan, 'sets' | 'drops'>): string {
-  const main = Math.round(p.sets - p.drops * 0.5);
-  return p.drops ? `${main}세트 + 드롭 ${p.drops}` : `${main}세트`;
+  return p.drops ? `${p.sets}세트 (드롭 ${p.drops})` : `${p.sets}세트`;
 }

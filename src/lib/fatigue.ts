@@ -1,6 +1,6 @@
 import { SUBS_BY_GROUP, isSub, subMuscleOf, type SubMuscle } from '../data/muscles';
 import type { Exercise, Workout } from '../types';
-import { isWorkSet, setCount } from './stats';
+import { countSets } from './stats';
 
 /**
  * 부위별 피로도(회복 상태) 추정.
@@ -168,7 +168,7 @@ function collectHits(workouts: Workout[], ex: Map<string, Exercise>, at: number)
     // 운동 하나에서 부위별로 쌓인 양을 먼저 합쳐야 '고볼륨'을 알 수 있음
     const sum = new Map<SubMuscle, number>();
     for (const e of w.exercises) {
-      const n = e.sets.filter(isWorkSet).reduce((t, s) => t + setCount(s), 0);
+      const n = countSets(e.sets);
       if (!n) continue;
       for (const [sub, k] of exerciseLoad(ex.get(e.exerciseId))) sum.set(sub, (sum.get(sub) ?? 0) + n * k);
     }
