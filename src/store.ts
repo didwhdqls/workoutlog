@@ -13,6 +13,7 @@ import type {
   Grip,
   Gym,
   Program,
+  BodyLog,
   RestTimer,
   Routine,
   RoutineItem,
@@ -32,6 +33,8 @@ export interface DataState {
   routines: Routine[];
   /** 순환 프로그램 (루틴을 날짜 칸에 배치) */
   programs: Program[];
+  /** 체성분(인바디) 기록. 최신순 */
+  bodyLogs: BodyLog[];
   /** 완료된 운동. 최신순 */
   workouts: Workout[];
   active: Workout | null;
@@ -56,6 +59,9 @@ interface Actions {
   saveRoutine: (r: Routine) => void;
   deleteRoutine: (id: string) => void;
   routineFromWorkout: (workoutId: string, name: string) => string;
+  // 체성분
+  saveBodyLog: (b: BodyLog) => void;
+  deleteBodyLog: (id: string) => void;
   // 프로그램
   saveProgram: (p: Program) => void;
   deleteProgram: (id: string) => void;
@@ -122,6 +128,7 @@ function initialState(): DataState {
     gyms: [],
     routines: [],
     programs: [],
+    bodyLogs: [],
     workouts: [],
     active: null,
     rest: null,
@@ -244,6 +251,16 @@ export const useStore = create<Store>()(
             // 프로그램에서 이 루틴을 쓰던 칸은 휴식으로
             for (const p of s.programs ?? []) p.days = p.days.map((d) => (d === id ? null : d));
           }),
+        // ── 체성분 ──
+        saveBodyLog: (b) =>
+          set((s) => {
+            const rest = (s.bodyLogs ?? []).filter((x) => x.id !== b.id);
+            s.bodyLogs = [b, ...rest].sort((x, y) => y.at - x.at);
+          }),
+        deleteBodyLog: (id) =>
+          set((s) => {
+            s.bodyLogs = (s.bodyLogs ?? []).filter((x) => x.id !== id);
+          }),
         // ── 프로그램 ──
         saveProgram: (p) =>
           set((s) => {
@@ -306,7 +323,10 @@ export const useStore = create<Store>()(
             s.active = w;
             // 체중은 지난번 기록 값을 미리 채워 둠 (운동 화면에서 바로 고칠 수 있음)
             const lastBw = latestBodyweight(history(s));
-            if (lastBw) w.bodyweightKg = lastBw;
+            const lastW = history(s).find((x) => x.bodyweightKg != null);
+            const lastBody = (s.bodyLogs ?? []).find((b) => b.weightKg != null);
+            if (lastBody && (!lastW || lastBody.at > lastW.startedAt)) w.bodyweightKg = lastBody.weightKg;
+            else if (lastBw) w.bodyweightKg = lastBw;
             const routine = opts.routineId ? s.routines.find((r) => r.id === opts.routineId) : undefined;
             const copy = opts.copyOf ? s.workouts.find((x) => x.id === opts.copyOf) : undefined;
             if (routine) {
@@ -628,6 +648,7 @@ export const useStore = create<Store>()(
         gyms: s.gyms,
         routines: s.routines,
         programs: s.programs,
+        bodyLogs: s.bodyLogs,
         workouts: s.workouts,
         active: s.active,
         rest: s.rest,
@@ -654,6 +675,7 @@ export function exportData(): string {
     gyms: s.gyms,
     routines: s.routines,
     programs: s.programs,
+    bodyLogs: s.bodyLogs,
     workouts: s.workouts,
     active: s.active,
     rest: null,

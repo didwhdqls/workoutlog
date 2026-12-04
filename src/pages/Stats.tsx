@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { BodyLogSection } from '../components/BodyLogSection';
 import { Link } from 'react-router-dom';
 import { BarChart } from '../components/BarChart';
 import { Icon } from '../components/Icon';
@@ -102,6 +103,7 @@ export function Stats() {
           <h1>통계</h1>
         </div>
         <div className="empty">운동을 기록하면 주간·월간 볼륨과 부위별 세트 수가 여기에 쌓여요.</div>
+        <BodyLogSection />
       </div>
     );
   }
@@ -276,6 +278,8 @@ export function Stats() {
         {period === 'month' && ' 월간에서는 그 달 세트를 주 수로 나눈 주 평균으로 비교해요 (이번 달은 오늘까지).'} 워밍업 세트는 빼고, 운동의 주 타깃
         부위에만 1세트로 세요. 개인차가 크니 회복 상태에 맞춰 조절하세요.
       </p>
+
+      <BodyLogSection />
 
       <p className="tiny faint" style={{ margin: '14px 2px 0' }}>
         볼륨 = 무게 × 횟수의 합. lb 기구는 kg로 환산하고, "칸" 단위 기구는 빠져요. 풀업·딥스 같은 맨몸 운동은 체중 × 횟수, 어시스트 풀업은 (체중 − 보조

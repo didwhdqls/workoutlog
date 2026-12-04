@@ -239,6 +239,28 @@ export interface Program {
   createdAt: number;
 }
 
+/** 체성분(인바디) 기록. 측정한 항목만 입력 */
+export interface BodyLog {
+  id: string;
+  /** 측정 날짜 (그날 정오, 로컬) */
+  at: number;
+  /** 체중 kg */
+  weightKg?: number;
+  /** 골격근량 kg */
+  smmKg?: number;
+  /** 체지방량 kg */
+  fatKg?: number;
+  /** 체지방률 % */
+  fatPct?: number;
+  /** 내장지방 레벨 */
+  visceral?: number;
+  /** 기초대사량 kcal */
+  bmr?: number;
+  /** 인바디 점수 */
+  score?: number;
+  note?: string;
+}
+
 /** 진행 중인 프로그램. next·at은 7일이 아닌 사이클에서만 씀 (다음에 할 칸, 마지막으로 칸을 넘긴 때) */
 export interface ProgramProgress {
   id: string;

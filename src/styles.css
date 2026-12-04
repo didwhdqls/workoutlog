@@ -1370,3 +1370,25 @@ tr.done .num-in {
 .rpe-pick .chip b {
   font-size: 16px;
 }
+
+/* 체성분(인바디) */
+.body-tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 12px;
+  margin-top: 8px;
+}
+.body-tile {
+  min-width: 0;
+}
+.body-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 10px;
+}
+.body-form .field {
+  margin-bottom: 10px;
+}
+input.body-in {
+  width: 100%;
+}
