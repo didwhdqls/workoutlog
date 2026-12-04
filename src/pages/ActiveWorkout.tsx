@@ -16,7 +16,7 @@ import { UnitSwitch } from '../components/UnitSwitch';
 import { WhenSheet, whenText } from '../components/WhenSheet';
 import { dropWeight, findPrevious, isPerSide, loadMode } from '../lib/stats';
 import { unlockAudio } from '../lib/sound';
-import { supersetInfo, type SupersetInfo } from '../lib/superset';
+import { groupMenuActions, supersetInfo, type SupersetInfo } from '../lib/superset';
 import { fmtDuration, fmtNum, fmtRest, fmtShortDate, variantName } from '../lib/util';
 import { useMaps, useStore } from '../store';
 import type { SetEntry, Workout, WorkoutExercise } from '../types';
@@ -387,7 +387,7 @@ function ExerciseCard({
       // 한 바퀴 끝: 묶음 마지막 운동의 휴식 시간으로 쉼
       const lastEx = list.find((x) => x.id === ss.members[ss.size - 1]);
       if (lastEx) restSec = lastEx.restSec;
-      restLabel = `슈퍼세트 ${ss.letter}`;
+      restLabel = `${ss.label} ${ss.letter}`;
     }
     // 지난 날짜 기록은 몰아서 적는 중이라 휴식 타이머를 띄우지 않음
     if (nowDone && restSec > 0 && a().active?.endedAt == null) a().startRest(restSec, restLabel);
@@ -406,11 +406,11 @@ function ExerciseCard({
   return (
     <div
       id={'ex-' + entry.id}
-      className={'ex-card' + (ss ? ' superset' + (ss.pos < ss.size - 1 ? ' ss-open' : '') + (ss.pos > 0 ? ' ss-cont' : '') : '')}
+      className={'ex-card' + (ss ? ' superset ' + ss.kind + (ss.pos < ss.size - 1 ? ' ss-open' : '') + (ss.pos > 0 ? ' ss-cont' : '') : '')}
     >
       {ss && (
         <div className="ss-badge">
-          슈퍼세트 {ss.letter} · {ss.pos + 1}/{ss.size}
+          {ss.label} {ss.letter} · {ss.pos + 1}/{ss.size}
           {ss.pos < ss.size - 1 ? ' · 쉬지 않고 다음 운동으로' : ' · 한 바퀴 끝나면 휴식'}
         </div>
       )}
@@ -577,10 +577,11 @@ function ExerciseCard({
             ...(variant ? [{ label: '기구 세팅 메모 수정', onClick: () => setEditVariant(true) }] : []),
             { label: showNote ? '메모 숨기기' : '메모 추가', onClick: () => setShowNote((v) => !v) },
             { label: `휴식 시간 (${fmtRest(entry.restSec)})`, onClick: () => setRestMenu(true) },
-            ...(index < total - 1 && !(ss && ss.pos < ss.size - 1)
-              ? [{ label: '다음 운동과 슈퍼세트로 묶기', onClick: () => a().linkSuperset(entry.id) }]
-              : []),
-            ...(ss ? [{ label: `슈퍼세트 ${ss.letter}에서 빼기`, onClick: () => a().unlinkSuperset(entry.id) }] : []),
+            ...groupMenuActions(ss, index < total - 1, {
+              link: (k) => a().linkSuperset(entry.id, k),
+              setKind: (k) => a().setSupersetKind(entry.id, k),
+              unlink: () => a().unlinkSuperset(entry.id),
+            }),
             ...(total > 1 ? [{ label: '순서 바꾸기…', onClick: onReorder }] : []),
             ...(index > 0 ? [{ label: '위로 이동', onClick: () => a().moveEntry(entry.id, -1) }] : []),
             ...(index < total - 1 ? [{ label: '아래로 이동', onClick: () => a().moveEntry(entry.id, 1) }] : []),

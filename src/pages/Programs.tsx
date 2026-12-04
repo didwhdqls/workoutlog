@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { LEVEL_COLOR } from '../components/BodyMap';
-import { ask } from '../components/Dialog';
+import { ask, askText } from '../components/Dialog';
 import { Icon } from '../components/Icon';
 import { RoutineLine } from '../components/RoutineSummary';
 import { ActionSheet } from '../components/Sheet';
@@ -157,7 +157,8 @@ export function ProgramEdit() {
   const stored = useStore((s) => (s.programs ?? []).find((p) => p.id === id));
   const saveProgram = useStore((s) => s.saveProgram);
   const deleteProgram = useStore((s) => s.deleteProgram);
-  const routineList = useStore((s) => s.routines);
+  const allRoutines = useStore((s) => s.routines);
+  const saveRoutine = useStore((s) => s.saveRoutine);
   const weekStart = useStore((s) => s.settings.weekStart);
   const routines = useRoutineMap();
   const maps = useMaps();
@@ -171,6 +172,28 @@ export function ProgramEdit() {
   const [open, setOpen] = useState<MuscleGroup | null>(null);
   const a = useAnalysis(draft);
   const N = draft.days.length;
+  // 고를 수 있는 루틴: 일반 루틴 + 이 프로그램에서 만든 하루 운동
+  const routineList = useMemo(
+    () => allRoutines.filter((r) => !r.programOnly || draft.days.includes(r.id)),
+    [allRoutines, draft.days],
+  );
+
+  /** 지금 프로그램을 저장하고 하루 운동 편집 화면으로 (돌아오면 이 프로그램 화면) */
+  const editDay = (next: Program, routineId: string) => {
+    saveProgram({ ...next, name: next.name.trim() || '새 프로그램' });
+    setDraft(next);
+    setDirty(false);
+    if (isNew) navigate(`/programs/${next.id}`, { replace: true });
+    navigate(`/routines/${routineId}`);
+  };
+  /** 루틴 없이 이 날 운동을 바로 만들기 */
+  const newDay = async (i: number) => {
+    const name = await askText({ title: `${dayLabel(i, N, weekStart)}에 할 운동`, message: '이름을 정하고 운동을 골라요. 루틴 목록에는 안 보이고 이 프로그램에서만 써요.', placeholder: '예: Push, 하체 데이' });
+    if (!name) return;
+    const r: Routine = { id: 'r-' + uid(), name, items: [], createdAt: Date.now(), programOnly: true };
+    saveRoutine(r);
+    editDay({ ...draft, days: draft.days.map((d, j) => (j === i ? r.id : d)) }, r.id);
+  };
 
   useEffect(() => {
     if (!isNew && !stored) navigate('/programs', { replace: true });
@@ -244,15 +267,9 @@ export function ProgramEdit() {
       <div className="tiny faint" style={{ margin: '-4px 2px 8px' }}>
         {N === 7 ? '7일이면 요일로 보여요 (주 시작 요일 설정 기준).' : `${N}일마다 반복해요. 볼륨은 주당으로 환산해 비교해요.`}
       </div>
-      {routineList.length === 0 && (
-        <div className="card small muted">
-          먼저{' '}
-          <Link to="/routines/new" style={{ textDecoration: 'underline' }}>
-            루틴
-          </Link>
-          을 만들어 두면 날짜 칸에 넣을 수 있어요.
-        </div>
-      )}
+      <div className="tiny faint" style={{ margin: '-4px 2px 8px' }}>
+        칸을 눌러 만들어 둔 루틴을 고르거나, 루틴 없이 그날 할 운동을 바로 만들 수 있어요.
+      </div>
       <div className="list" style={{ marginBottom: 14 }}>
         {draft.days.map((rid, i) => {
           const r = rid ? routines.get(rid) : undefined;
@@ -264,7 +281,9 @@ export function ProgramEdit() {
               <span className="grow" style={{ minWidth: 0 }}>
                 <div className="ellipsis" style={{ fontWeight: 600, color: r ? 'var(--text)' : 'var(--text-3)' }}>
                   {r ? r.name : '휴식'}
+                  {r?.programOnly && <span className="tiny faint" style={{ fontWeight: 500 }}> · 이 프로그램 전용</span>}
                 </div>
+                {r && r.items.length === 0 && <div className="tiny" style={{ color: 'var(--warn)' }}>운동이 아직 없어요 · 눌러서 추가</div>}
                 {r && (
                   <div className="tiny muted ellipsis">
                     <RoutineLine r={r} />
@@ -359,6 +378,10 @@ export function ProgramEdit() {
               active: draft.days[picking] == null,
               onClick: () => update((p) => ({ ...p, days: p.days.map((d, j) => (j === picking ? null : d)) })),
             },
+            ...(draft.days[picking] && routines.get(draft.days[picking]!)
+              ? [{ label: `✎ ${routines.get(draft.days[picking]!)!.name} 운동 편집`, onClick: () => editDay(draft, draft.days[picking]!) }]
+              : []),
+            { label: '＋ 루틴 없이 이 날 운동 새로 만들기', onClick: () => void newDay(picking) },
           ]}
         />
       )}

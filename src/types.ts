@@ -165,6 +165,8 @@ export interface WorkoutExercise {
   note?: string;
   /** 슈퍼세트 묶음 id. 붙어 있는 운동끼리 같은 값이면 한 세트씩 번갈아 하고 한 바퀴 뒤에 쉼 */
   superset?: string;
+  /** 묶음 종류: compound = 컴파운드 세트(같은 부위). 없으면 슈퍼세트 */
+  supersetKind?: 'compound';
 }
 
 export interface Workout {
@@ -216,6 +218,7 @@ export interface RoutineItem {
   restSec: number;
   /** 슈퍼세트 묶음 id (운동 기록과 같은 방식) */
   superset?: string;
+  supersetKind?: 'compound';
 }
 
 export interface Routine {
@@ -224,6 +227,8 @@ export interface Routine {
   items: RoutineItem[];
   createdAt: number;
   lastUsedAt?: number;
+  /** 프로그램 안에서 바로 만든 하루 운동. 루틴 목록에는 안 보이고, 쓰는 프로그램이 없어지면 함께 지워짐 */
+  programOnly?: boolean;
 }
 
 /** 순환 프로그램: 날짜 칸마다 루틴 하나 또는 휴식(null). 칸 수 = 사이클 일수 (7이면 주간) */

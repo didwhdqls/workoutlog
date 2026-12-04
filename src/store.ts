@@ -6,7 +6,7 @@ import { mergeSeed } from './data/mergeSeed';
 import { buildSeed, SEED_VERSION } from './data/seed';
 import { convertWeight, dropWeight, findPrevious, lastGrip, latestBodyweight, pickVariant } from './lib/stats';
 import { defaultWorkoutName, newSet, uid } from './lib/util';
-import { linkWithNext, normalizeSupersets, unlinkSuperset } from './lib/superset';
+import { linkWithNext, normalizeSupersets, setGroupKind, unlinkSuperset, type GroupKind } from './lib/superset';
 import { advanceProgress } from './lib/programToday';
 import type {
   Exercise,
@@ -78,8 +78,10 @@ interface Actions {
   moveEntry: (entryId: string, dir: -1 | 1) => void;
   /** 진행 중 운동의 순서를 id 목록대로 바꿈 */
   reorderEntries: (ids: string[]) => void;
-  /** 이 운동을 바로 다음 운동과 슈퍼세트로 묶기 */
-  linkSuperset: (entryId: string) => void;
+  /** 이 운동을 바로 다음 운동과 묶기 (슈퍼세트 / 컴파운드 세트) */
+  linkSuperset: (entryId: string, kind: GroupKind) => void;
+  /** 이 운동이 든 묶음 종류 바꾸기 */
+  setSupersetKind: (entryId: string, kind: GroupKind) => void;
   /** 이 운동을 슈퍼세트에서 빼기 */
   unlinkSuperset: (entryId: string) => void;
   setEntryVariant: (entryId: string, variantId: string | null) => void;
@@ -129,6 +131,12 @@ function initialState(): DataState {
 }
 
 const sortWorkouts = (ws: Workout[]) => [...ws].sort((a, b) => b.startedAt - a.startedAt);
+
+/** 어느 프로그램에도 쓰이지 않는 프로그램 전용 루틴 지우기 */
+function pruneProgramOnly(s: DataState) {
+  const used = new Set((s.programs ?? []).flatMap((p) => p.days.filter((d): d is string => !!d)));
+  s.routines = s.routines.filter((r) => !r.programOnly || used.has(r.id));
+}
 
 export const useStore = create<Store>()(
   persist(
@@ -243,11 +251,13 @@ export const useStore = create<Store>()(
             const i = s.programs.findIndex((x) => x.id === p.id);
             if (i >= 0) s.programs[i] = p;
             else s.programs.unshift(p);
+            pruneProgramOnly(s);
           }),
         deleteProgram: (id) =>
           set((s) => {
             s.programs = (s.programs ?? []).filter((p) => p.id !== id);
             if (s.settings.program?.id === id) s.settings.program = null;
+            pruneProgramOnly(s);
           }),
         routineFromWorkout: (workoutId, name) => {
           const w = get().workouts.find((x) => x.id === workoutId);
@@ -259,6 +269,7 @@ export const useStore = create<Store>()(
             variantId: x.variantId,
             ...(x.grip ? { grip: x.grip } : {}),
             ...(x.superset ? { superset: x.superset } : {}),
+            ...(x.supersetKind ? { supersetKind: x.supersetKind } : {}),
             restSec: x.restSec,
             sets: x.sets
               .filter((st) => st.done)
@@ -306,6 +317,7 @@ export const useStore = create<Store>()(
                 const e = makeEntry(s, item.exerciseId, gymId, item.variantId, item.grip);
                 e.restSec = item.restSec;
                 if (item.superset) e.superset = item.superset;
+                if (item.supersetKind) e.supersetKind = item.supersetKind;
                 // 루틴에 적힌 무게는 루틴의 기본 기구 기준입니다. 오늘 다른 기구라면 무게는 비우고
                 // 그 기구의 이전 기록(회색 힌트)을 보여 줍니다.
                 const sameMachine = e.variantId === item.variantId && (!item.grip || e.grip === item.grip);
@@ -327,6 +339,7 @@ export const useStore = create<Store>()(
                 const e = makeEntry(s, x.exerciseId, gymId, x.variantId, x.grip);
                 e.restSec = x.restSec;
                 if (x.superset) e.superset = x.superset;
+                if (x.supersetKind) e.supersetKind = x.supersetKind;
                 e.sets = x.sets.filter((st) => st.done).map((st) => newSet({ kind: st.kind, ...(st.tags?.length ? { tags: [...st.tags] } : {}) }));
                 if (e.sets.length === 0) e.sets = [newSet()];
                 w.exercises.push(e);
@@ -385,6 +398,7 @@ export const useStore = create<Store>()(
             fresh.restSec = old.restSec;
             // 슈퍼세트 자리는 새 운동이 이어받음
             if (old.superset) fresh.superset = old.superset;
+            if (old.supersetKind) fresh.supersetKind = old.supersetKind;
             if (old.sets.some((x) => x.done)) {
               old.sets = old.sets.filter((x) => x.done);
               list.splice(i + 1, 0, fresh);
@@ -415,9 +429,13 @@ export const useStore = create<Store>()(
             for (const x of s.active.exercises) if (!ids.includes(x.id)) next.push(x);
             s.active.exercises = normalizeSupersets(next);
           }),
-        linkSuperset: (entryId) =>
+        linkSuperset: (entryId, kind) =>
           set((s) => {
-            if (s.active) s.active.exercises = linkWithNext(s.active.exercises, entryId);
+            if (s.active) s.active.exercises = linkWithNext(s.active.exercises, entryId, kind);
+          }),
+        setSupersetKind: (entryId, kind) =>
+          set((s) => {
+            if (s.active) s.active.exercises = setGroupKind(s.active.exercises, entryId, kind);
           }),
         unlinkSuperset: (entryId) =>
           set((s) => {

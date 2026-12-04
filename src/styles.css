@@ -615,6 +615,13 @@ a.list-item:active {
   color: var(--accent);
   padding: 0 6px 6px;
 }
+/* 컴파운드 세트(같은 부위 묶음)는 보라색으로 구분 */
+.ex-card.superset.compound {
+  box-shadow: inset 3px 0 0 #b78cff;
+}
+.ex-card.compound .ss-badge {
+  color: #b78cff;
+}
 .ex-card-head {
   display: flex;
   align-items: flex-start;

@@ -47,7 +47,11 @@ export function Home() {
   const topMuscles = [...week.muscles.entries()].filter(([, b]) => b.sets > 0).sort((a, b) => b[1].sets - a[1].sets);
 
   const quick = useMemo(
-    () => [...routines].sort((a, b) => (b.lastUsedAt ?? b.createdAt) - (a.lastUsedAt ?? a.createdAt)).slice(0, 4),
+    () =>
+      routines
+        .filter((r) => !r.programOnly)
+        .sort((a, b) => (b.lastUsedAt ?? b.createdAt) - (a.lastUsedAt ?? a.createdAt))
+        .slice(0, 4),
     [routines],
   );
 

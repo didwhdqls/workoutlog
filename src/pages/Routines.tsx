@@ -12,14 +12,16 @@ import { RoutineTabs } from './Programs';
 import { ActionSheet } from '../components/Sheet';
 import { VariantPicker } from '../components/VariantPicker';
 import { defaultVariantId, dropWeight } from '../lib/stats';
-import { linkWithNext, normalizeSupersets, supersetInfo, unlinkSuperset, type SupersetInfo } from '../lib/superset';
+import { groupMenuActions, linkWithNext, normalizeSupersets, setGroupKind, supersetInfo, unlinkSuperset, type GroupKind, type SupersetInfo } from '../lib/superset';
 import { fmtRest, uid, unitLabel, variantName } from '../lib/util';
 import { useMaps, useStore } from '../store';
 import type { PlannedSet, Routine, RoutineItem } from '../types';
 import { SetNoButton, setTypeActions } from '../components/SetType';
 
 export function Routines() {
-  const routines = useStore((s) => s.routines);
+  const allRoutines = useStore((s) => s.routines);
+  // 프로그램 안에서 만든 하루 운동은 프로그램 화면에서 다룸
+  const routines = useMemo(() => allRoutines.filter((r) => !r.programOnly), [allRoutines]);
   const active = useStore((s) => s.active);
   const startWorkout = useStore((s) => s.startWorkout);
   const maps = useMaps();
@@ -136,12 +138,14 @@ export function RoutineEdit() {
         >
           <Icon name="back" />
         </button>
-        <h1 className="small">{isNew ? '새 루틴' : '루틴 편집'}</h1>
+        <h1 className="small">{isNew ? '새 루틴' : draft.programOnly ? '프로그램 하루 운동' : '루틴 편집'}</h1>
         <button
           className="btn primary sm"
           onClick={() => {
             save();
-            navigate('/routines', { replace: true });
+            // 프로그램에서 들어왔으면 프로그램으로 돌아감
+            if (draft.programOnly) navigate(-1);
+            else navigate('/routines', { replace: true });
           }}
         >
           저장
@@ -155,6 +159,15 @@ export function RoutineEdit() {
         style={{ fontSize: 18, fontWeight: 700, background: 'var(--surface)', marginBottom: 14 }}
         autoFocus={isNew}
       />
+
+      {draft.programOnly && (
+        <div className="row tiny muted" style={{ margin: '-6px 2px 12px', gap: 8 }}>
+          <span className="grow">프로그램에서 만든 하루 운동이라 루틴 목록에는 안 보여요.</span>
+          <button className="btn ghost sm" onClick={() => update((r) => ({ ...r, programOnly: undefined }))}>
+            루틴 목록에도 추가
+          </button>
+        </div>
+      )}
 
       <RoutineSummary r={draft} />
 
@@ -171,7 +184,8 @@ export function RoutineEdit() {
           key={it.id}
           item={it}
           ss={ssInfo.get(it.id)}
-          onLinkNext={() => update((r) => ({ ...r, items: linkWithNext(r.items, it.id) }))}
+          onLinkNext={(k) => update((r) => ({ ...r, items: linkWithNext(r.items, it.id, k) }))}
+          onSetKind={(k) => update((r) => ({ ...r, items: setGroupKind(r.items, it.id, k) }))}
           onUnlink={() => update((r) => ({ ...r, items: unlinkSuperset(r.items, it.id) }))}
           first={i === 0}
           last={i === draft.items.length - 1}
@@ -229,7 +243,8 @@ export function RoutineEdit() {
             onClick={async () => {
               if (await ask({ title: '루틴 삭제', message: '이 루틴을 삭제할까요? 지난 운동 기록은 남아 있어요.', ok: '삭제', danger: true })) {
                 deleteRoutine(draft.id);
-                navigate('/routines', { replace: true });
+                if (draft.programOnly) navigate(-1);
+                else navigate('/routines', { replace: true });
               }
             }}
           >
@@ -271,6 +286,7 @@ function RoutineItemCard({
   item,
   ss,
   onLinkNext,
+  onSetKind,
   onUnlink,
   first,
   last,
@@ -281,7 +297,8 @@ function RoutineItemCard({
 }: {
   item: RoutineItem;
   ss?: SupersetInfo;
-  onLinkNext: () => void;
+  onLinkNext: (kind: GroupKind) => void;
+  onSetKind: (kind: GroupKind) => void;
   onUnlink: () => void;
   first: boolean;
   last: boolean;
@@ -317,10 +334,10 @@ function RoutineItemCard({
   };
 
   return (
-    <div className={'ex-card' + (ss ? ' superset' + (ss.pos < ss.size - 1 ? ' ss-open' : '') + (ss.pos > 0 ? ' ss-cont' : '') : '')}>
+    <div className={'ex-card' + (ss ? ' superset ' + ss.kind + (ss.pos < ss.size - 1 ? ' ss-open' : '') + (ss.pos > 0 ? ' ss-cont' : '') : '')}>
       {ss && (
         <div className="ss-badge">
-          슈퍼세트 {ss.letter} · {ss.pos + 1}/{ss.size}
+          {ss.label} {ss.letter} · {ss.pos + 1}/{ss.size}
           {ss.pos < ss.size - 1 ? ' · 쉬지 않고 다음 운동으로' : ' · 한 바퀴 끝나면 휴식'}
         </div>
       )}
@@ -441,8 +458,7 @@ function RoutineItemCard({
           onClose={() => setMenu(false)}
           actions={[
             { label: '운동 바꾸기', onClick: () => setReplacing(true) },
-            ...(!last && !(ss && ss.pos < ss.size - 1) ? [{ label: '다음 운동과 슈퍼세트로 묶기', onClick: onLinkNext }] : []),
-            ...(ss ? [{ label: `슈퍼세트 ${ss.letter}에서 빼기`, onClick: onUnlink }] : []),
+            ...groupMenuActions(ss, !last, { link: onLinkNext, setKind: onSetKind, unlink: onUnlink }),
             ...(!(first && last) ? [{ label: '순서 바꾸기…', onClick: onReorder }] : []),
             ...(!first ? [{ label: '위로 이동', onClick: () => onMove(-1) }] : []),
             ...(!last ? [{ label: '아래로 이동', onClick: () => onMove(1) }] : []),
