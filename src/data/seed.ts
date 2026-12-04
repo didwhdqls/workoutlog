@@ -471,6 +471,8 @@ const SPEC: ExSpec[] = [
   // v23: 전면 삼각 고립 운동. 덤벨은 한쪽 무게(볼륨 ×2), 원판은 '기타'로
   { id: 'front-raise', name: '프론트 레이즈', muscle: 'shoulders', v: [e('dumbbell'), e('cable'), e('barbell'), e('other', '원판')] },
   { id: 'rear-delt-fly', name: '리어 델트 플라이', muscle: 'shoulders', v: [e('dumbbell'), e('cable'), ...stackAll()] },
+  // v25: 한쪽씩 하는 리어 델트 플라이 (케이블·덤벨·펙덱 머신). 무게는 한쪽 기준, 볼륨 ×2
+  { id: 'one-arm-rear-delt-fly', name: '원암 리어 델트 플라이', muscle: 'shoulders', v: [e('cable'), e('dumbbell'), g('stack')] },
   { id: 'face-pull', name: '페이스 풀', muscle: 'shoulders', v: [e('cable')] },
   { id: 'shrug', name: '슈러그', muscle: 'back', v: [e('barbell'), e('dumbbell'), e('smith')] },
 
@@ -611,9 +613,10 @@ const SPEC: ExSpec[] = [
  * v21: 스쿼트 프레스 추가
  * v22: 원레그 레그 프레스·원레그 스쿼트 프레스 추가
  * v23: 프론트 레이즈 추가
+ * v25: 원암 리어 델트 플라이 추가
  * v24: 세트 종류 '실패 지점까지'·'레스트-포즈'를 표시(tags)로 옮김 (드롭과 함께 붙일 수 있게)
  */
-export const SEED_VERSION = 24;
+export const SEED_VERSION = 25;
 
 /** v21: 스쿼트 기구 → 스쿼트 프레스 운동의 기구 */
 export const SEED_V21_MOVE: Record<string, string> = {

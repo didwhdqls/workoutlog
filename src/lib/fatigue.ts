@@ -99,6 +99,7 @@ export const SECONDARY: Record<string, SubMuscle[]> = {
   'front-raise': ['upper-chest'],
   'face-pull': ['mid-back', 'traps'],
   'rear-delt-fly': ['mid-back'],
+  'one-arm-rear-delt-fly': ['mid-back'],
   shrug: ['forearms'],
 
   squat: ['glutes', 'adductors', 'lower-back'],
