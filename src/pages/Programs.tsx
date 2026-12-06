@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { LEVEL_COLOR } from '../components/BodyMap';
 import { ask, askText } from '../components/Dialog';
 import { Icon } from '../components/Icon';
+import { ProgramHistory } from '../components/ProgramHistory';
 import { RoutineLine } from '../components/RoutineSummary';
 import { ActionSheet } from '../components/Sheet';
 import { SUB_LABEL } from '../data/muscles';
@@ -346,6 +347,7 @@ export function ProgramEdit() {
         통계 화면과 같은 기준이에요. 운동의 주 타깃 부위에만 1세트로 세고, 보조 부위는 세지 않아요 (회복 점검에서만 0.5세트로 넣어요).
       </p>
 
+      {!isNew && stored && <ProgramHistory p={stored} />}
       {!isNew && stored && <ProgressControls p={stored} />}
 
       {!isNew && (

@@ -1519,3 +1519,12 @@ input.body-in {
 @media (prefers-reduced-motion: reduce) {
   .done-stamp, .cycle-medal { animation: none; }
 }
+
+/* 점진적 과부하 */
+.ol-row {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.ol-row:last-child {
+  border-bottom: 0;
+}

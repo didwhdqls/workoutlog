@@ -6,6 +6,7 @@ import { dayLabel, routineLoad } from '../lib/program';
 import { programToday } from '../lib/programToday';
 import { dayKey } from '../lib/calendar';
 import { settleCycle, slotStates, type SlotState } from '../lib/programCycle';
+import { cycleBlocks, fmtSummary, overloadReport, type BlockSummary } from '../lib/overload';
 import { useMaps, useStore } from '../store';
 import type { Program, ProgramCycleResult, Routine } from '../types';
 import { Icon } from './Icon';
@@ -72,7 +73,14 @@ export function ProgramTodayCard({ fatigue, onStart }: { fatigue: Map<SubMuscle,
         <Icon name="chevron" size={14} />
       </Link>
 
-      {justEnded && <CycleBanner r={justEnded} weekly={plan.weekly} count={mine.filter((c) => c.complete).length} />}
+      {justEnded && (
+        <CycleBanner
+          r={justEnded}
+          weekly={plan.weekly}
+          count={mine.filter((c) => c.complete).length}
+          overload={endedSummary(plan.program, cycles ?? [], workouts, maps.tracks, justEnded.id)}
+        />
+      )}
 
       {showStart && (
         <>
@@ -185,7 +193,20 @@ function CycleStrip({
 }
 
 /** 사이클이 끝난 날 홈에 띄우는 표시 */
-function CycleBanner({ r, weekly, count }: { r: ProgramCycleResult; weekly: boolean; count: number }) {
+function endedSummary(
+  p: Program,
+  results: ProgramCycleResult[],
+  workouts: Parameters<typeof cycleBlocks>[3],
+  tracks: Parameters<typeof cycleBlocks>[4],
+  id: string,
+): BlockSummary | null {
+  const blocks = cycleBlocks(p, results, undefined, workouts, tracks);
+  const i = blocks.findIndex((b) => b.result?.id === id);
+  const s = i >= 0 ? overloadReport(blocks, tracks).summaries[i] : null;
+  return s && s.compared ? s : null;
+}
+
+function CycleBanner({ r, weekly, count, overload }: { r: ProgramCycleResult; weekly: boolean; count: number; overload: BlockSummary | null }) {
   const unit = weekly ? '주' : '사이클';
   return r.complete ? (
     <div className="cycle-banner ok">
@@ -195,6 +216,7 @@ function CycleBanner({ r, weekly, count }: { r: ProgramCycleResult; weekly: bool
         <div className="tiny">
           운동 {r.total}일 모두 계획대로 해냈어요 · 완료 {unit} {count}번째
         </div>
+        {overload && <div className="tiny">지난 사이클 대비 {fmtSummary(overload)}</div>}
       </div>
     </div>
   ) : (
@@ -202,6 +224,7 @@ function CycleBanner({ r, weekly, count }: { r: ProgramCycleResult; weekly: bool
       <div>
         <div style={{ fontWeight: 700 }}>{weekly ? '지난 주' : '이번 사이클'} 마침 · {r.done}/{r.total} 완료</div>
         <div className="tiny muted">건너뛰거나 지나친 날이 있어 미완료로 남았어요. 다음 {unit}엔 🏅에 도전!</div>
+        {overload && <div className="tiny muted">지난 사이클 대비 {fmtSummary(overload)}</div>}
       </div>
     </div>
   );

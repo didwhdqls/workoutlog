@@ -1,4 +1,5 @@
 import { Confetti } from '../components/Confetti';
+import { vsLastCycle } from '../lib/overload';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ask, askText } from '../components/Dialog';
@@ -221,6 +222,7 @@ export function WorkoutDetail() {
   const navigate = useNavigate();
   const w = workouts.find((x) => x.id === id);
 
+  const vsLast = useMemo(() => (w && justDone ? vsLastCycle(w, workouts, maps.tracks) : null), [w, justDone, workouts, maps.tracks]);
   const cycleDone = useStore((s) => (s.programCycles ?? []).find((c) => c.workoutId === id));
   const prs = useMemo(() => (w ? findPRs(w, workouts, maps.tracks) : new Map<string, string[]>()), [w, workouts, maps.tracks]);
   // 운동별 추정 RIR 기준 (이 운동 전 기록으로)
@@ -260,6 +262,12 @@ export function WorkoutDetail() {
           </div>
           <div style={{ fontSize: 20, fontWeight: 800 }}>{w.name}</div>
           <div className="small muted">수고했어요. 기록이 기구별로 저장됐어요.</div>
+          {vsLast && (
+            <div className="tiny" style={{ marginTop: 6, color: 'var(--text-2)' }}>
+              지난 사이클 같은 날 대비 · <b style={{ color: 'var(--ok)' }}>향상 {vsLast.up}</b> · 유지 {vsLast.same} ·{' '}
+              <b style={{ color: vsLast.down ? 'var(--danger)' : undefined }}>하락 {vsLast.down}</b>
+            </div>
+          )}
           {cycleDone && (
             <div className="small" style={{ marginTop: 8, fontWeight: 700, color: cycleDone.complete ? 'var(--ok)' : 'var(--text-2)' }}>
               {cycleDone.complete
