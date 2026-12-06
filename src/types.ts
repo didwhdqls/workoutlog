@@ -239,6 +239,8 @@ export interface Program {
   name: string;
   days: (string | null)[];
   createdAt: number;
+  /** 여러 주 프로그램 (2주 이상): 요일 기준, days = 주 수 × 7칸 (1주차 월~일, 2주차 월~일…) */
+  weeks?: number;
 }
 
 /** 체성분(인바디) 기록. 측정한 항목만 입력 */
@@ -270,6 +272,8 @@ export interface ProgramProgress {
   at: number;
   /** 지금 사이클의 칸별 완료 표시 (없으면 다음에 새로 시작) */
   cycle?: ProgramCycle;
+  /** 여러 주 프로그램: 1주차가 시작한 주의 첫날 0시 */
+  anchor?: number;
 }
 
 /** 진행 중인 사이클. marks: 칸 번호 → 완료/건너뜀 */

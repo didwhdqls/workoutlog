@@ -1,5 +1,6 @@
 import type { Program, ProgramProgress, Routine, Workout } from '../types';
 import { dayKey } from './calendar';
+import { weeksOf } from './program';
 
 /**
  * 진행 중인 프로그램에서 오늘 할 루틴 정하기.
@@ -28,6 +29,27 @@ const startOfDay = (ts: number) => {
 export const daysBetween = (a: number, b: number) => Math.round((startOfDay(b) - startOfDay(a)) / 864e5);
 /** 어제 이 시각 (건너뛰기·시작 위치 정하기에 씀: 오늘 칸이 바로 그 칸이 되게) */
 export const yesterday = (now = Date.now()) => startOfDay(now) - 1;
+
+/** 그 주 첫날 0시 */
+export function weekStartOf(ts: number, weekStart: 0 | 1) {
+  const d = new Date(ts);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - ((d.getDay() - weekStart + 7) % 7));
+  return d.getTime();
+}
+/** 여러 주 프로그램에서 now가 몇 주차인지 (0부터) */
+export function weekIndex(progress: ProgramProgress, weeks: number, weekStart: 0 | 1, now = Date.now()) {
+  if (weeks <= 1) return 0;
+  const anchor = weekStartOf(progress.anchor ?? progress.at, weekStart);
+  const diff = Math.round((weekStartOf(now, weekStart) - anchor) / (7 * 864e5));
+  return ((diff % weeks) + weeks) % weeks;
+}
+/** 이번 주를 w주차(0부터)로 하는 1주차 시작일 */
+export function anchorFor(w: number, weekStart: 0 | 1, now = Date.now()) {
+  const d = new Date(weekStartOf(now, weekStart));
+  d.setDate(d.getDate() - 7 * w);
+  return d.getTime();
+}
 
 const routineAt = (p: Program, i: number, routines: Map<string, Routine>) => {
   const id = p.days[i];
@@ -58,11 +80,12 @@ export function programToday(
   if (!p || !p.days.length) return null;
   const N = p.days.length;
   if (!p.days.some((_, i) => routineAt(p, i, routines))) return null;
-  const weekly = N === 7;
+  const wk = weeksOf(p);
+  const weekly = wk > 0;
   let idx: number;
   let doneToday: boolean;
   if (weekly) {
-    idx = (new Date(now).getDay() - weekStart + 7) % 7;
+    idx = weekIndex(progress!, wk, weekStart, now) * 7 + ((new Date(now).getDay() - weekStart + 7) % 7);
     const today = dayKey(now);
     const id = p.days[idx];
     doneToday = !!id && workouts.some((w) => w.routineId === id && dayKey(w.startedAt) === today);

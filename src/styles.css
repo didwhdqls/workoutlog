@@ -1528,3 +1528,11 @@ input.body-in {
 .ol-row:last-child {
   border-bottom: 0;
 }
+
+/* 여러 주 프로그램: 주차 머리 */
+.week-head {
+  gap: 8px;
+  padding: 10px 12px 4px;
+  font-size: 13px;
+  color: var(--text-2);
+}

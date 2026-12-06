@@ -1,5 +1,7 @@
 import type { Program, ProgramCycle, ProgramCycleResult, ProgramProgress, Routine } from '../types';
 import { uid } from './util';
+import { weeksOf } from './program';
+import { anchorFor, weekIndex } from './programToday';
 
 /**
  * 프로그램 사이클 완료 기록.
@@ -19,14 +21,6 @@ const hasRoutine = (p: Program, i: number, routines: Map<string, Routine>) => {
 
 export const trainingSlots = (p: Program, routines: Map<string, Routine>) =>
   p.days.map((_, i) => i).filter((i) => hasRoutine(p, i, routines));
-
-/** 그 주 첫날 0시 */
-export function weekStartOf(ts: number, weekStart: 0 | 1) {
-  const d = new Date(ts);
-  d.setHours(0, 0, 0, 0);
-  d.setDate(d.getDate() - ((d.getDay() - weekStart + 7) % 7));
-  return d.getTime();
-}
 
 /** 이번 사이클에서 세는 칸 (시작 위치 이후의 운동 칸) */
 const counted = (p: Program, routines: Map<string, Routine>, c: ProgramCycle) => trainingSlots(p, routines).filter((i) => i >= c.from);
@@ -48,11 +42,14 @@ export function settleCycle(
 ): { progress: ProgramProgress; result: ProgramCycleResult | null } {
   const N = p.days.length;
   const c = progress.cycle;
-  if (N === 7) {
-    const ws = weekStartOf(now, weekStart);
+  const wk = weeksOf(p);
+  if (wk > 0) {
+    // 요일 기준: 한 주(여러 주 프로그램이면 1주차~마지막 주)가 한 사이클
+    const w = weekIndex(progress, wk, weekStart, now);
+    const ws = anchorFor(w, weekStart, now);
     if (!c) {
-      // 주 중간에 시작하면 오늘부터 셈
-      return { progress: { ...progress, cycle: { start: ws, from: (new Date(now).getDay() - weekStart + 7) % 7, marks: {} } }, result: null };
+      // 중간에 시작하면 오늘 칸부터 셈
+      return { progress: { ...progress, cycle: { start: ws, from: w * 7 + ((new Date(now).getDay() - weekStart + 7) % 7), marks: {} } }, result: null };
     }
     if (c.start < ws) {
       const r = c.closed ? null : resultOf(p, routines, c, ws - 1, now);
@@ -77,7 +74,7 @@ export function markSlot(
   now = Date.now(),
 ): { progress: ProgramProgress; results: ProgramCycleResult[] } {
   const N = p.days.length;
-  const weekly = N === 7;
+  const weekly = weeksOf(p) > 0;
   const s = settleCycle(progress, p, routines, weekStart, now);
   const results = s.result ? [s.result] : [];
   let c: ProgramCycle = { ...s.progress.cycle!, marks: { ...s.progress.cycle!.marks, [idx]: kind } };
@@ -99,7 +96,7 @@ export function slotStates(
   todayIdx: number,
   doneToday: boolean,
 ): SlotState[] {
-  const weekly = p.days.length === 7;
+  const weekly = weeksOf(p) > 0;
   return p.days.map((_, i) => {
     if (!hasRoutine(p, i, routines)) return 'rest';
     if (c && i < c.from) return 'before';

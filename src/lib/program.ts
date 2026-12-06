@@ -167,8 +167,25 @@ export function analyzeProgram(p: Program, routines: Map<string, Routine>, ex: M
 }
 
 /** 칸 이름: 7일 사이클이면 요일, 아니면 "1일차" */
-export function dayLabel(i: number, n: number, weekStart: 0 | 1, short = false): string {
-  if (n === 7) return '일월화수목금토'[(i + weekStart) % 7];
+export const PROGRAM_MAX_WEEKS = 8;
+type ProgramLike = { days: unknown[]; weeks?: number };
+/** 요일 기준 프로그램의 주 수 (7일 = 1, 여러 주 = 2 이상). 일수 순환이면 0 */
+export function weeksOf(p: ProgramLike): number {
+  const N = p.days.length;
+  if (p.weeks && p.weeks >= 2 && N === p.weeks * 7) return p.weeks;
+  return N === 7 ? 1 : 0;
+}
+export const isWeekly = (p: ProgramLike) => weeksOf(p) > 0;
+
+/** 칸 이름. n에 프로그램을 넘기면 여러 주 프로그램은 '2주 화'처럼 (short면 요일만) */
+export function dayLabel(i: number, n: number | ProgramLike, weekStart: 0 | 1, short = false): string {
+  const wd = (k: number) => '일월화수목금토'[(k + weekStart) % 7];
+  if (typeof n !== 'number') {
+    const wk = weeksOf(n);
+    if (wk >= 2) return short ? wd(i % 7) : `${Math.floor(i / 7) + 1}주 ${wd(i % 7)}`;
+    n = n.days.length;
+  }
+  if (n === 7) return wd(i);
   return short ? String(i + 1) : `${i + 1}일차`;
 }
 

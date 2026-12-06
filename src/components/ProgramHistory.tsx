@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { dayLabel } from '../lib/program';
+import { dayLabel, weeksOf } from '../lib/program';
 import { cycleBlocks, overloadReport, TREND_LABEL, TREND_MARK, type Trend } from '../lib/overload';
 import { fmtSet, variantName } from '../lib/util';
 import { useMaps, useStore } from '../store';
@@ -28,7 +28,6 @@ export function ProgramHistory({ p }: { p: Program }) {
     return overloadReport(blocks, maps.tracks);
   }, [p, results, current, workouts, maps.tracks]);
 
-  const N = p.days.length;
   const routineName = (i: number) => {
     const id = p.days[i];
     return (id && routinesList.find((r) => r.id === id)?.name) || '';
@@ -111,8 +110,8 @@ export function ProgramHistory({ p }: { p: Program }) {
           {bySlot.map(([idx, list]) => (
             <div key={idx} style={{ marginBottom: 10 }}>
               <div className="tiny muted" style={{ fontWeight: 700, marginBottom: 4 }}>
-                {dayLabel(idx, N, weekStart)}
-                {N === 7 ? '요일' : ''} · {routineName(idx)}
+                {dayLabel(idx, p, weekStart)}
+                {weeksOf(p) > 0 ? '요일' : ''} · {routineName(idx)}
               </div>
               {list.map((e) => {
                 const ex = maps.ex.get(e.exerciseId);

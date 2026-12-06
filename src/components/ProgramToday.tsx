@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { SUB_LABEL, type SubMuscle } from '../data/muscles';
 import type { MuscleFatigue } from '../lib/fatigue';
-import { dayLabel, routineLoad } from '../lib/program';
+import { dayLabel, routineLoad, weeksOf } from '../lib/program';
 import { programToday } from '../lib/programToday';
 import { dayKey } from '../lib/calendar';
 import { settleCycle, slotStates, type SlotState } from '../lib/programCycle';
@@ -37,7 +37,8 @@ export function ProgramTodayCard({ fatigue, onStart }: { fatigue: Map<SubMuscle,
   const mine = (cycles ?? []).filter((c) => c.programId === plan.program.id);
 
   const N = plan.program.days.length;
-  const day = (i: number) => (plan.weekly ? `${dayLabel(i, N, weekStart)}요일` : dayLabel(i, N, weekStart));
+  const day = (i: number) => (plan.weekly ? `${dayLabel(i, plan.program, weekStart)}요일` : dayLabel(i, N, weekStart));
+  const W = weeksOf(plan.program);
   // 오늘 이미 했으면: 7일 사이클은 다음 루틴, 순서 사이클은 오늘 칸(= 다음 차례)
   const upcoming: { idx: number; routine: Routine } | null = plan.doneToday
     ? plan.weekly
@@ -76,7 +77,7 @@ export function ProgramTodayCard({ fatigue, onStart }: { fatigue: Map<SubMuscle,
       {justEnded && (
         <CycleBanner
           r={justEnded}
-          weekly={plan.weekly}
+          weeks={W}
           count={mine.filter((c) => c.complete).length}
           overload={endedSummary(plan.program, cycles ?? [], workouts, maps.tracks, justEnded.id)}
         />
@@ -138,7 +139,7 @@ export function ProgramTodayCard({ fatigue, onStart }: { fatigue: Map<SubMuscle,
         </>
       )}
 
-      <CycleStrip p={plan.program} states={states} weekly={plan.weekly} weekStart={weekStart} routines={routines} history={mine} />
+      <CycleStrip p={plan.program} states={states} weeks={W} todayIdx={plan.idx} weekStart={weekStart} routines={routines} history={mine} />
     </div>
   );
 }
@@ -149,14 +150,17 @@ const MARK: Record<SlotState, string> = { done: '✓', skip: '✕', missed: '✕
 function CycleStrip({
   p,
   states,
-  weekly,
+  weeks,
+  todayIdx,
   weekStart,
   routines,
   history,
 }: {
   p: Program;
   states: SlotState[];
-  weekly: boolean;
+  /** 0 = 일수 순환, 1 = 한 주, 2 이상 = 여러 주 */
+  weeks: number;
+  todayIdx: number;
   weekStart: 0 | 1;
   routines: Map<string, Routine>;
   history: ProgramCycleResult[];
@@ -164,22 +168,25 @@ function CycleStrip({
   const train = states.filter((s) => s !== 'rest' && s !== 'before');
   const done = train.filter((s) => s === 'done').length;
   const medals = history.filter((c) => c.complete).length;
+  // 여러 주 프로그램은 이번 주 칸만 보여 줌
+  const wk = weeks >= 2 ? Math.floor(todayIdx / 7) : 0;
+  const shown = weeks >= 2 ? states.map((s, i) => [s, i] as const).slice(wk * 7, wk * 7 + 7) : states.map((s, i) => [s, i] as const);
   return (
     <div className="cycle-box">
       <div className="cycle-strip">
-        {states.map((s, i) => {
+        {shown.map(([s, i]) => {
           const r = p.days[i] ? routines.get(p.days[i]!) : undefined;
           return (
             <div key={i} className={'cycle-slot s-' + s} title={r?.name ?? '휴식'}>
               <span className="cycle-dot">{MARK[s]}</span>
-              <span className="cycle-lbl">{dayLabel(i, p.days.length, weekStart, true)}</span>
+              <span className="cycle-lbl">{dayLabel(i, p, weekStart, true)}</span>
             </div>
           );
         })}
       </div>
       <div className="row tiny muted" style={{ gap: 6, marginTop: 6 }}>
         <span className="grow">
-          {weekly ? '이번 주' : '이번 사이클'} {done}/{train.length}
+          {weeks >= 2 ? `${wk + 1}/${weeks}주차 · ${weeks}주 진행` : weeks === 1 ? '이번 주' : '이번 사이클'} {done}/{train.length}
         </span>
         {history.length > 0 && (
           <span className="cycle-medals">
@@ -206,13 +213,14 @@ function endedSummary(
   return s && s.compared ? s : null;
 }
 
-function CycleBanner({ r, weekly, count, overload }: { r: ProgramCycleResult; weekly: boolean; count: number; overload: BlockSummary | null }) {
-  const unit = weekly ? '주' : '사이클';
+function CycleBanner({ r, weeks, count, overload }: { r: ProgramCycleResult; weeks: number; count: number; overload: BlockSummary | null }) {
+  const weekly = weeks === 1;
+  const unit = weeks >= 2 ? '사이클' : weekly ? '주' : '사이클';
   return r.complete ? (
     <div className="cycle-banner ok">
       <div className="cycle-medal">🏅</div>
       <div>
-        <div style={{ fontWeight: 800 }}>{weekly ? '이번 주 프로그램 완료!' : '프로그램 사이클 완료!'}</div>
+        <div style={{ fontWeight: 800 }}>{weeks >= 2 ? `${weeks}주 프로그램 완료!` : weekly ? '이번 주 프로그램 완료!' : '프로그램 사이클 완료!'}</div>
         <div className="tiny">
           운동 {r.total}일 모두 계획대로 해냈어요 · 완료 {unit} {count}번째
         </div>
@@ -222,7 +230,7 @@ function CycleBanner({ r, weekly, count, overload }: { r: ProgramCycleResult; we
   ) : (
     <div className="cycle-banner">
       <div>
-        <div style={{ fontWeight: 700 }}>{weekly ? '지난 주' : '이번 사이클'} 마침 · {r.done}/{r.total} 완료</div>
+        <div style={{ fontWeight: 700 }}>{weeks >= 2 ? `${weeks}주 프로그램` : weekly ? '지난 주' : '이번 사이클'} 마침 · {r.done}/{r.total} 완료</div>
         <div className="tiny muted">건너뛰거나 지나친 날이 있어 미완료로 남았어요. 다음 {unit}엔 🏅에 도전!</div>
         {overload && <div className="tiny muted">지난 사이클 대비 {fmtSummary(overload)}</div>}
       </div>

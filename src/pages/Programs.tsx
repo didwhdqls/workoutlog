@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { LEVEL_COLOR } from '../components/BodyMap';
 import { ask, askText } from '../components/Dialog';
@@ -9,16 +9,18 @@ import { ActionSheet } from '../components/Sheet';
 import { SUB_LABEL } from '../data/muscles';
 import {
   PROGRAM_MAX_DAYS,
+  PROGRAM_MAX_WEEKS,
   PROGRAM_MIN_DAYS,
   RECOVERY_STATUS_LABEL,
   analyzeProgram,
   dayLabel,
   fmtSets,
   levelOfResidual,
+  weeksOf,
   type ProgramAnalysis,
   type RecoveryIssue,
 } from '../lib/program';
-import { programToday, yesterday } from '../lib/programToday';
+import { anchorFor, programToday, weekIndex, yesterday } from '../lib/programToday';
 import { uid } from '../lib/util';
 import { useMaps, useStore } from '../store';
 import type { MuscleGroup, Program, Routine } from '../types';
@@ -73,12 +75,12 @@ function IssueSummary({ a }: { a: ProgramAnalysis }) {
 
 function DayStrip({ p, routines, weekStart }: { p: Program; routines: Map<string, Routine>; weekStart: 0 | 1 }) {
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: `repeat(${p.days.length}, 1fr)`, gap: 3, marginTop: 8 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: `repeat(${weeksOf(p) >= 2 ? 7 : p.days.length}, 1fr)`, gap: 3, marginTop: 8 }}>
       {p.days.map((id, i) => {
         const r = id ? routines.get(id) : undefined;
         return (
           <div key={i} style={{ textAlign: 'center', minWidth: 0 }}>
-            <div className="tiny faint">{dayLabel(i, p.days.length, weekStart, true)}</div>
+            {(weeksOf(p) < 2 || i < 7) && <div className="tiny faint">{dayLabel(i, p, weekStart, true)}</div>}
             <div
               className="tiny ellipsis"
               style={{
@@ -145,7 +147,7 @@ function ProgramCard({ p, routines, weekStart }: { p: Program; routines: Map<str
         )}
       </div>
       <div className="tiny muted" style={{ marginTop: 2 }}>
-        {p.days.length}일 사이클 · 주 {fmtSets(a.perWeek)}회 운동 · <IssueSummary a={a} />
+        {weeksOf(p) >= 2 ? `${weeksOf(p)}주 프로그램` : `${p.days.length}일 사이클`} · 주 {fmtSets(a.perWeek)}회 운동 · <IssueSummary a={a} />
       </div>
       <DayStrip p={p} routines={routines} weekStart={weekStart} />
     </Link>
@@ -189,7 +191,7 @@ export function ProgramEdit() {
   };
   /** 루틴 없이 이 날 운동을 바로 만들기 */
   const newDay = async (i: number) => {
-    const name = await askText({ title: `${dayLabel(i, N, weekStart)}에 할 운동`, message: '이름을 정하고 운동을 골라요. 루틴 목록에는 안 보이고 이 프로그램에서만 써요.', placeholder: '예: Push, 하체 데이' });
+    const name = await askText({ title: `${dayLabel(i, draft, weekStart)}에 할 운동`, message: '이름을 정하고 운동을 골라요. 루틴 목록에는 안 보이고 이 프로그램에서만 써요.', placeholder: '예: Push, 하체 데이' });
     if (!name) return;
     const r: Routine = { id: 'r-' + uid(), name, items: [], createdAt: Date.now(), programOnly: true };
     saveRoutine(r);
@@ -204,14 +206,30 @@ export function ProgramEdit() {
     setDraft(fn);
     setDirty(true);
   };
-  const setLength = (n: number) =>
-    update((p) => ({
-      ...p,
-      days: n > p.days.length ? [...p.days, ...Array(n - p.days.length).fill(null)] : p.days.slice(0, n),
-    }));
+  const resize = (days: (string | null)[], n: number) => (n > days.length ? [...days, ...Array(n - days.length).fill(null)] : days.slice(0, n));
+  const setLength = (n: number) => update((p) => ({ ...p, days: resize(p.days, n) }));
+  const W = weeksOf(draft);
+  const byWeek = W > 0 && (draft.weeks ?? 0) >= 2;
+  /** 요일 기준 w주 (1이면 일반 7일 사이클) */
+  const setWeeks = (w: number) =>
+    update((p) => {
+      const { weeks: _w, ...rest } = p;
+      return { ...rest, days: resize(p.days, w * 7), ...(w >= 2 ? { weeks: w } : {}) };
+    });
+  const setMode = (weeksMode: boolean) => {
+    if (weeksMode === byWeek) return;
+    if (weeksMode) setWeeks(Math.max(2, Math.min(PROGRAM_MAX_WEEKS, Math.round(N / 7) || 2)));
+    else
+      update((p) => {
+        const { weeks: _w, ...rest } = p;
+        return { ...rest, days: resize(p.days, Math.min(PROGRAM_MAX_DAYS, Math.max(PROGRAM_MIN_DAYS, 7))) };
+      });
+  };
+  const copyPrevWeek = (w: number) =>
+    update((p) => ({ ...p, days: p.days.map((d, i) => (Math.floor(i / 7) === w ? p.days[i - 7] : d)) }));
   const label = (d: number) => {
     const r = draft.days[d % N] ? routines.get(draft.days[d % N]!) : undefined;
-    return `${dayLabel(d % N, N, weekStart)}${d >= N ? '(다음 사이클)' : ''} ${r?.name ?? ''}`.trim();
+    return `${dayLabel(d % N, draft, weekStart)}${d >= N ? '(다음 사이클)' : ''} ${r?.name ?? ''}`.trim();
   };
 
   return (
@@ -251,22 +269,48 @@ export function ProgramEdit() {
         autoFocus={isNew}
       />
 
+      <div className="seg" style={{ marginBottom: 10 }}>
+        <button className={!byWeek ? 'on' : ''} onClick={() => setMode(false)}>
+          일수 순환
+        </button>
+        <button className={byWeek ? 'on' : ''} onClick={() => setMode(true)}>
+          여러 주 (요일 기준)
+        </button>
+      </div>
       <div className="section-title" style={{ marginTop: 0 }}>
-        사이클
-        <span className="row" style={{ gap: 6 }}>
-          <button className="icon-btn" aria-label="하루 줄이기" disabled={N <= PROGRAM_MIN_DAYS} onClick={() => setLength(N - 1)}>
-            <Icon name="minus" size={18} />
-          </button>
-          <span className="tnum" style={{ fontWeight: 700, minWidth: 36, textAlign: 'center' }}>
-            {N}일
+        {byWeek ? '기간' : '사이클'}
+        {byWeek ? (
+          <span className="row" style={{ gap: 6 }}>
+            <button className="icon-btn" aria-label="한 주 줄이기" disabled={W <= 2} onClick={() => setWeeks(W - 1)}>
+              <Icon name="minus" size={18} />
+            </button>
+            <span className="tnum" style={{ fontWeight: 700, minWidth: 36, textAlign: 'center' }}>
+              {W}주
+            </span>
+            <button className="icon-btn" aria-label="한 주 늘리기" disabled={W >= PROGRAM_MAX_WEEKS} onClick={() => setWeeks(W + 1)}>
+              <Icon name="plus" size={18} />
+            </button>
           </span>
-          <button className="icon-btn" aria-label="하루 늘리기" disabled={N >= PROGRAM_MAX_DAYS} onClick={() => setLength(N + 1)}>
-            <Icon name="plus" size={18} />
-          </button>
-        </span>
+        ) : (
+          <span className="row" style={{ gap: 6 }}>
+            <button className="icon-btn" aria-label="하루 줄이기" disabled={N <= PROGRAM_MIN_DAYS} onClick={() => setLength(N - 1)}>
+              <Icon name="minus" size={18} />
+            </button>
+            <span className="tnum" style={{ fontWeight: 700, minWidth: 36, textAlign: 'center' }}>
+              {N}일
+            </span>
+            <button className="icon-btn" aria-label="하루 늘리기" disabled={N >= PROGRAM_MAX_DAYS} onClick={() => setLength(N + 1)}>
+              <Icon name="plus" size={18} />
+            </button>
+          </span>
+        )}
       </div>
       <div className="tiny faint" style={{ margin: '-4px 2px 8px' }}>
-        {N === 7 ? '7일이면 요일로 보여요 (주 시작 요일 설정 기준).' : `${N}일마다 반복해요. 볼륨은 주당으로 환산해 비교해요.`}
+        {byWeek
+          ? `${W}주 동안 주마다 다른 루틴을 둘 수 있어요 (예: 마지막 주 디로드). ${W}주가 끝나면 1주차부터 다시 시작해요. 볼륨은 주 평균이에요.`
+          : N === 7
+            ? '7일이면 요일로 보여요 (주 시작 요일 설정 기준).'
+            : `${N}일마다 반복해요. 볼륨은 주당으로 환산해 비교해요.`}
       </div>
       <div className="tiny faint" style={{ margin: '-4px 2px 8px' }}>
         칸을 눌러 만들어 둔 루틴을 고르거나, 루틴 없이 그날 할 운동을 바로 만들 수 있어요.
@@ -275,9 +319,20 @@ export function ProgramEdit() {
         {draft.days.map((rid, i) => {
           const r = rid ? routines.get(rid) : undefined;
           return (
-            <button key={i} className="list-item" onClick={() => setPicking(i)}>
+            <Fragment key={i}>
+            {byWeek && i % 7 === 0 && (
+              <div className="row week-head">
+                <b className="grow">{i / 7 + 1}주차</b>
+                {i > 0 && (
+                  <button className="btn ghost sm" onClick={() => copyPrevWeek(i / 7)}>
+                    <Icon name="copy" size={14} /> 지난 주 그대로
+                  </button>
+                )}
+              </div>
+            )}
+            <button className="list-item" onClick={() => setPicking(i)}>
               <span className="tnum" style={{ width: 44, flex: 'none', fontWeight: 700, color: 'var(--text-2)' }}>
-                {dayLabel(i, N, weekStart)}
+                {byWeek ? dayLabel(i, draft, weekStart, true) : dayLabel(i, N, weekStart)}
               </span>
               <span className="grow" style={{ minWidth: 0 }}>
                 <div className="ellipsis" style={{ fontWeight: 600, color: r ? 'var(--text)' : 'var(--text-3)' }}>
@@ -293,6 +348,7 @@ export function ProgramEdit() {
               </span>
               <Icon name="down" size={16} />
             </button>
+            </Fragment>
           );
         })}
       </div>
@@ -319,7 +375,7 @@ export function ProgramEdit() {
             모든 부위가 다음에 다시 쓰이기 전에 회복될 것으로 보여요.
           </div>
         )}
-        {a.subs.length > 0 && <RecoveryGrid a={a} weekStart={weekStart} />}
+        {a.subs.length > 0 && N <= 14 && <RecoveryGrid a={a} weekStart={weekStart} />}
         <p className="tiny faint" style={{ margin: '10px 0 0' }}>
           {PROGRAM_NOTE}
         </p>
@@ -367,7 +423,7 @@ export function ProgramEdit() {
 
       {picking != null && (
         <ActionSheet
-          title={`${dayLabel(picking, N, weekStart)}에 할 루틴`}
+          title={`${dayLabel(picking, draft, weekStart)}에 할 루틴`}
           onClose={() => setPicking(null)}
           actions={[
             ...routineList.map((r) => ({
@@ -495,13 +551,16 @@ function ProgressControls({ p }: { p: Program }) {
   const routines = useRoutineMap();
   const [picking, setPicking] = useState(false);
   const current = progress?.id === p.id;
-  const N = p.days.length;
-  const weekly = N === 7;
+  const W = weeksOf(p);
+  const weekly = W > 0;
   const plan = current ? programToday(progress, programs, routines, workouts, weekStart) : null;
   const setStart = (i: number) => updateSettings({ program: { id: p.id, next: i, at: yesterday() } });
+  /** 여러 주 프로그램: 이번 주를 w주차(0부터)로 */
+  const setWeek = (w: number) => updateSettings({ program: { id: p.id, next: 0, at: yesterday(), anchor: anchorFor(w, weekStart) } });
+  const curWeek = current && progress && W >= 2 ? weekIndex(progress, W, weekStart) : null;
   const slotName = (i: number) => {
     const r = p.days[i] ? routines.get(p.days[i]!) : undefined;
-    return `${dayLabel(i, N, weekStart)} · ${r?.name ?? '휴식'}`;
+    return `${dayLabel(i, p, weekStart)}${weekly ? '요일' : ''} · ${r?.name ?? '휴식'}`;
   };
 
   return (
@@ -521,9 +580,9 @@ function ProgressControls({ p }: { p: Program }) {
               </div>
             )}
             <div className="row" style={{ gap: 8, marginTop: 10 }}>
-              {!weekly && (
+              {(!weekly || W >= 2) && (
                 <button className="btn sm grow" onClick={() => setPicking(true)}>
-                  오늘 위치 바꾸기
+                  {W >= 2 ? `이번 주 = ${(curWeek ?? 0) + 1}주차 · 바꾸기` : '오늘 위치 바꾸기'}
                 </button>
               )}
               <button className="btn sm grow" onClick={() => updateSettings({ program: null })}>
@@ -534,7 +593,9 @@ function ProgressControls({ p }: { p: Program }) {
         ) : (
           <>
             <div className="small muted">
-              {weekly
+              {W >= 2
+                ? `진행하면 요일에 맞춰 홈에 오늘 할 루틴이 떠요. 이번 주를 몇 주차로 할지 골라요.`
+                : weekly
                 ? '진행하면 요일에 맞춰 홈에 오늘 할 루틴이 떠요.'
                 : `진행하면 순서대로 홈에 오늘 할 루틴이 떠요. 하루를 빼먹어도 다음 루틴이 기다려요.`}
               {progress && ' 지금 진행 중인 다른 프로그램은 멈춰요.'}
@@ -543,14 +604,25 @@ function ProgressControls({ p }: { p: Program }) {
               className="btn primary block"
               style={{ marginTop: 10 }}
               disabled={!p.days.some(Boolean)}
-              onClick={() => (weekly ? setStart(0) : setPicking(true))}
+              onClick={() => (W === 1 ? setStart(0) : setPicking(true))}
             >
               이 프로그램 진행하기
             </button>
           </>
         )}
       </div>
-      {picking && (
+      {picking && W >= 2 && (
+        <ActionSheet
+          title="이번 주는 몇 주차인가요?"
+          onClose={() => setPicking(false)}
+          actions={Array.from({ length: W }, (_, w) => ({
+            label: `${w + 1}주차${w === 0 ? ' (처음부터)' : ''}`,
+            active: curWeek === w,
+            onClick: () => setWeek(w),
+          }))}
+        />
+      )}
+      {picking && W < 2 && (
         <ActionSheet
           title="오늘은 몇째 날인가요?"
           onClose={() => setPicking(false)}
