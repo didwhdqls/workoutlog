@@ -350,7 +350,7 @@ export function WorkoutDetail() {
                       </span>
                     ))}
                     {(() => {
-                      const r = maps.tracks[e.exerciseId] === 'weight' ? rirOf(rirBases.get(e.id) ?? null, s) : null;
+                      const r = maps.tracks[e.exerciseId] === 'weight' ? rirOf(rirBases.get(e.id) ?? null, s, e.sets, e.restSec) : null;
                       return r ? (
                         <span style={{ marginLeft: 'auto' }}>
                           <RirChip r={r} onClick={() => setRirFor({ entryId: e.id, setId: s.id })} />
@@ -371,7 +371,7 @@ export function WorkoutDetail() {
           const e = w.exercises.find((x) => x.id === rirFor.entryId);
           const s = e?.sets.find((x) => x.id === rirFor.setId);
           const base = e ? (rirBases.get(e.id) ?? null) : null;
-          const r = s ? rirOf(base, s) : null;
+          const r = s && e ? rirOf(base, s, e.sets, e.restSec) : null;
           if (!e || !s || !r) return null;
           return (
             <RirSheet

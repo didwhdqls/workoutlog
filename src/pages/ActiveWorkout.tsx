@@ -475,7 +475,7 @@ function ExerciseCard({
             const p = prevSets[i];
             const phW = hintW[i];
             const phR = hintR[i];
-            const rir = track === 'weight' ? rirOf(rirB, s) : null;
+            const rir = track === 'weight' ? rirOf(rirB, s, entry.sets, entry.restSec) : null;
             return (
               <Fragment key={s.id}>
               <tr className={(s.done ? 'done' : '') + (s.kind === 'drop' ? ' drop-row' : '')}>
@@ -610,7 +610,7 @@ function ExerciseCard({
       {rirFor &&
         (() => {
           const s = entry.sets.find((x) => x.id === rirFor);
-          const r = s && rirOf(rirB, s);
+          const r = s && rirOf(rirB, s, entry.sets, entry.restSec);
           if (!s || !r) return null;
           return (
             <RirSheet

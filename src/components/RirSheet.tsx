@@ -50,7 +50,8 @@ export function RirSheet({
   onClose: () => void;
 }) {
   const u = unitLabel(unit);
-  const maxReps = base && set.weight ? 30 * (base.e1rm / set.weight - 1) : null;
+  const maxReps = r.maxReps ?? (base && set.weight ? 30 * (base.e1rm / set.weight - 1) : null);
+  const tired = r.fatigue != null && r.fatigue >= 0.05 ? Math.round(r.fatigue * 100) : null;
   const est = r.raw != null && base ? Math.max(0, r.raw + base.offset) : null;
   return (
     <Sheet title="세트 강도" onClose={onClose}>
@@ -69,7 +70,8 @@ export function RirSheet({
             </div>
             {maxReps != null && est != null && (
               <div className="muted">
-                이 무게로 예상 최대 약 <span className="tnum">{fmt1(maxReps)}회</span> → 추정 <b className="tnum">RIR {fmt1(est)}</b>
+                이 무게로 예상 최대 약 <span className="tnum">{fmt1(maxReps)}회</span>
+                {tired != null && <span className="faint"> (앞 세트 피로로 −{tired}%)</span>} → 추정 <b className="tnum">RIR {fmt1(est)}</b>
                 <span className="faint"> (RPE {fmt1(Math.max(6, 10 - est))})</span>
               </div>
             )}
