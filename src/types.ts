@@ -183,6 +183,8 @@ export interface Workout {
   bodyweightKg?: number;
   /** 운동 후 돌아보기 (모두 선택 입력) */
   review?: WorkoutReview;
+  /** 진행 중인 프로그램의 오늘 차례로 한 운동 (계획대로 완료) */
+  programSlot?: { programId: string; idx: number };
 }
 
 /** 1–5 점. 없으면 체크 안 함 */
@@ -266,6 +268,35 @@ export interface ProgramProgress {
   id: string;
   next: number;
   at: number;
+  /** 지금 사이클의 칸별 완료 표시 (없으면 다음에 새로 시작) */
+  cycle?: ProgramCycle;
+}
+
+/** 진행 중인 사이클. marks: 칸 번호 → 완료/건너뜀 */
+export interface ProgramCycle {
+  start: number;
+  /** 이 칸부터 셈 (주 중간에 시작하거나 위치를 바꿨을 때) */
+  from: number;
+  marks: Record<number, 'done' | 'skip'>;
+  /** 7일 사이클: 이번 주 마지막 운동 칸까지 끝나서 이미 기록함 */
+  closed?: boolean;
+}
+
+/** 끝난 사이클 기록 */
+export interface ProgramCycleResult {
+  id: string;
+  programId: string;
+  start: number;
+  end: number;
+  /** 기록한 때 (홈 축하 표시는 이날만) */
+  recordedAt: number;
+  /** 운동하는 칸 수 / 계획대로 완료한 칸 수 */
+  total: number;
+  done: number;
+  /** 모든 운동 칸을 완료 (건너뛰거나 지나친 칸 없음) */
+  complete: boolean;
+  /** 사이클을 끝낸 운동 */
+  workoutId?: string;
 }
 
 export interface Settings {

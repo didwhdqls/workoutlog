@@ -1,3 +1,4 @@
+import { Confetti } from '../components/Confetti';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ask, askText } from '../components/Dialog';
@@ -220,6 +221,7 @@ export function WorkoutDetail() {
   const navigate = useNavigate();
   const w = workouts.find((x) => x.id === id);
 
+  const cycleDone = useStore((s) => (s.programCycles ?? []).find((c) => c.workoutId === id));
   const prs = useMemo(() => (w ? findPRs(w, workouts, maps.tracks) : new Map<string, string[]>()), [w, workouts, maps.tracks]);
   // 운동별 추정 RIR 기준 (이 운동 전 기록으로)
   const rirBases = useMemo(() => {
@@ -250,10 +252,21 @@ export function WorkoutDetail() {
         </Link>
       </div>
 
+      {justDone && <Confetti />}
       {justDone && (
-        <div className="card" style={{ marginBottom: 12, textAlign: 'center', padding: '18px 14px' }}>
+        <div className="card done-card" style={{ marginBottom: 12, textAlign: 'center', padding: '18px 14px' }}>
+          <div className="done-stamp">
+            <Icon name="check" size={18} /> {w.programSlot ? '계획대로 완료' : '오늘 운동 완료'}
+          </div>
           <div style={{ fontSize: 20, fontWeight: 800 }}>{w.name}</div>
           <div className="small muted">수고했어요. 기록이 기구별로 저장됐어요.</div>
+          {cycleDone && (
+            <div className="small" style={{ marginTop: 8, fontWeight: 700, color: cycleDone.complete ? 'var(--ok)' : 'var(--text-2)' }}>
+              {cycleDone.complete
+                ? `🏅 프로그램 사이클 완료! ${cycleDone.total}일 모두 계획대로 해냈어요`
+                : `프로그램 사이클 마침 · ${cycleDone.done}/${cycleDone.total} 완료`}
+            </div>
+          )}
           {prs.size > 0 && (
             <div className="pr-badge" style={{ marginTop: 10, fontSize: 13, padding: '4px 10px' }}>
               <Icon name="trophy" size={15} /> 신기록 {prs.size}개

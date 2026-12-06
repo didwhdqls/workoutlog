@@ -7,12 +7,15 @@ import { buildSeed, SEED_VERSION } from './data/seed';
 import { convertWeight, dropWeight, findPrevious, lastGrip, latestBodyweight, pickVariant } from './lib/stats';
 import { defaultWorkoutName, newSet, uid } from './lib/util';
 import { linkWithNext, normalizeSupersets, setGroupKind, unlinkSuperset, type GroupKind } from './lib/superset';
-import { advanceProgress } from './lib/programToday';
+import { programToday, yesterday } from './lib/programToday';
+import { markSlot, settleCycle } from './lib/programCycle';
+import { dayKey } from './lib/calendar';
 import type {
   Exercise,
   Grip,
   Gym,
   Program,
+  ProgramCycleResult,
   BodyLog,
   RestTimer,
   Routine,
@@ -35,6 +38,8 @@ export interface DataState {
   programs: Program[];
   /** 체성분(인바디) 기록. 최신순 */
   bodyLogs: BodyLog[];
+  /** 끝난 프로그램 사이클. 최신순 */
+  programCycles: ProgramCycleResult[];
   /** 완료된 운동. 최신순 */
   workouts: Workout[];
   active: Workout | null;
@@ -65,6 +70,10 @@ interface Actions {
   // 프로그램
   saveProgram: (p: Program) => void;
   deleteProgram: (id: string) => void;
+  /** 홈의 '건너뛰기': 오늘 차례 칸을 미완료로 넘김 */
+  skipProgramSlot: () => void;
+  /** 사이클 준비 (7일 사이클은 주가 바뀌면 지난주를 기록) */
+  settleProgram: () => void;
   // 진행 중 운동
   /** at: 지난 날짜로 기록할 때 시작·끝 시각. 없으면 지금부터 타이머 */
   startWorkout: (opts?: { routineId?: string; copyOf?: string; at?: { startedAt: number; endedAt: number } }) => void;
@@ -129,6 +138,7 @@ function initialState(): DataState {
     routines: [],
     programs: [],
     bodyLogs: [],
+    programCycles: [],
     workouts: [],
     active: null,
     rest: null,
@@ -266,6 +276,8 @@ export const useStore = create<Store>()(
           set((s) => {
             if (!s.programs) s.programs = [];
             const i = s.programs.findIndex((x) => x.id === p.id);
+            // 진행 중인 프로그램의 칸 수가 바뀌면 이번 사이클은 새로 셈
+            if (i >= 0 && s.programs[i].days.length !== p.days.length && s.settings.program?.id === p.id) delete s.settings.program.cycle;
             if (i >= 0) s.programs[i] = p;
             else s.programs.unshift(p);
             pruneProgramOnly(s);
@@ -274,8 +286,32 @@ export const useStore = create<Store>()(
           set((s) => {
             s.programs = (s.programs ?? []).filter((p) => p.id !== id);
             if (s.settings.program?.id === id) s.settings.program = null;
+            s.programCycles = (s.programCycles ?? []).filter((c) => c.programId !== id);
             pruneProgramOnly(s);
           }),
+        skipProgramSlot: () => {
+          const st = get();
+          const routines = new Map(st.routines.map((r) => [r.id, r]));
+          const plan = programToday(st.settings.program, st.programs ?? [], routines, st.workouts, st.settings.weekStart);
+          if (!plan || plan.weekly || !st.settings.program) return;
+          const r = markSlot(st.settings.program, plan.program, routines, st.settings.weekStart, plan.idx, 'skip', yesterday(), undefined);
+          set((s) => {
+            s.settings.program = r.progress;
+            if (r.results.length) s.programCycles = [...r.results.reverse(), ...(s.programCycles ?? [])];
+          });
+        },
+        settleProgram: () => {
+          const st = get();
+          const prog = st.settings.program;
+          const p = prog && (st.programs ?? []).find((x) => x.id === prog.id);
+          if (!prog || !p) return;
+          const r = settleCycle(prog, p, new Map(st.routines.map((x) => [x.id, x])), st.settings.weekStart);
+          if (r.progress === prog && !r.result) return;
+          set((s) => {
+            s.settings.program = r.progress;
+            if (r.result) s.programCycles = [r.result, ...(s.programCycles ?? [])];
+          });
+        },
         routineFromWorkout: (workoutId, name) => {
           const w = get().workouts.find((x) => x.id === workoutId);
           const id = 'r-' + uid();
@@ -557,18 +593,23 @@ export const useStore = create<Store>()(
           if (exercises.length === 0) return null;
           // 지난 날짜로 기록한 운동은 정해 둔 끝 시각, 아니면 지금
           const done: Workout = { ...a, exercises, endedAt: a.endedAt ?? Date.now() };
-          // 진행 중인 프로그램의 루틴이면 다음 칸으로
+          // 진행 중인 프로그램의 오늘 차례 루틴이면 그 칸을 완료로 (휴식일 운동·다른 루틴·지난 날짜 기록은 사이클에 안 넣음)
           const st = get();
-          const moved = advanceProgress(
-            st.settings.program,
-            st.programs ?? [],
-            new Map(st.routines.map((r) => [r.id, r])),
-            st.workouts,
-            st.settings.weekStart,
-            done,
-          );
+          const now = Date.now();
+          let moved: ReturnType<typeof markSlot> | null = null;
+          if (st.settings.program && done.routineId && dayKey(done.endedAt!) === dayKey(now)) {
+            const routines = new Map(st.routines.map((r) => [r.id, r]));
+            const plan = programToday(st.settings.program, st.programs ?? [], routines, st.workouts, st.settings.weekStart, now);
+            if (plan && !plan.doneToday && plan.routine?.id === done.routineId) {
+              moved = markSlot(st.settings.program, plan.program, routines, st.settings.weekStart, plan.idx, 'done', done.endedAt!, done.id, now);
+              done.programSlot = { programId: plan.program.id, idx: plan.idx };
+            }
+          }
           set((s) => {
-            if (moved) s.settings.program = moved;
+            if (moved) {
+              s.settings.program = moved.progress;
+              if (moved.results.length) s.programCycles = [...moved.results.reverse(), ...(s.programCycles ?? [])];
+            }
             s.workouts = sortWorkouts([done, ...s.workouts]);
             s.active = null;
             s.rest = null;
@@ -649,6 +690,7 @@ export const useStore = create<Store>()(
         routines: s.routines,
         programs: s.programs,
         bodyLogs: s.bodyLogs,
+        programCycles: s.programCycles,
         workouts: s.workouts,
         active: s.active,
         rest: s.rest,
@@ -676,6 +718,7 @@ export function exportData(): string {
     routines: s.routines,
     programs: s.programs,
     bodyLogs: s.bodyLogs,
+    programCycles: s.programCycles,
     workouts: s.workouts,
     active: s.active,
     rest: null,

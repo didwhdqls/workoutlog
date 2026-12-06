@@ -81,26 +81,3 @@ export function programToday(
   }
   return { program: p, weekly, idx, routine: routineAt(p, idx, routines), next: nextRoutine(p, idx, routines), doneToday };
 }
-
-/**
- * 운동을 끝냈을 때 진행 위치 넘기기 (7일 사이클은 요일 기준이라 넘길 것 없음).
- * 오늘 차례부터 앞으로 보며 끝낸 루틴이 있는 첫 칸을 찾아 그다음 칸으로.
- */
-export function advanceProgress(
-  progress: ProgramProgress | null | undefined,
-  programs: Program[],
-  routines: Map<string, Routine>,
-  workouts: Workout[],
-  weekStart: 0 | 1,
-  finished: Workout,
-): ProgramProgress | null {
-  if (!progress || !finished.routineId) return null;
-  const plan = programToday(progress, programs, routines, workouts, weekStart, finished.endedAt ?? finished.startedAt);
-  if (!plan || plan.weekly) return null;
-  const N = plan.program.days.length;
-  for (let k = 0; k < N; k++) {
-    const i = (plan.idx + k) % N;
-    if (plan.program.days[i] === finished.routineId) return { id: progress.id, next: (i + 1) % N, at: finished.endedAt ?? finished.startedAt };
-  }
-  return null;
-}

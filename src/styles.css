@@ -1392,3 +1392,130 @@ tr.done .num-in {
 input.body-in {
   width: 100%;
 }
+
+/* 프로그램 사이클 진행 */
+.cycle-box {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line, rgba(127, 127, 127, 0.18));
+}
+.cycle-strip {
+  display: flex;
+  gap: 4px;
+}
+.cycle-slot {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.cycle-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 800;
+  border: 2px solid var(--text-3);
+  color: var(--text-3);
+  opacity: 0.6;
+}
+.cycle-lbl {
+  font-size: 10px;
+  color: var(--text-3);
+}
+.cycle-slot.s-done .cycle-dot {
+  background: var(--ok);
+  border-color: var(--ok);
+  color: #fff;
+  opacity: 1;
+}
+.cycle-slot.s-skip .cycle-dot,
+.cycle-slot.s-missed .cycle-dot {
+  border-color: var(--danger);
+  color: var(--danger);
+  opacity: 0.85;
+}
+.cycle-slot.s-today .cycle-dot {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  opacity: 1;
+}
+.cycle-slot.s-today .cycle-lbl {
+  color: var(--accent);
+  font-weight: 700;
+}
+.cycle-slot.s-rest .cycle-dot {
+  border-style: dashed;
+  opacity: 0.5;
+}
+.cycle-slot.s-before .cycle-dot {
+  opacity: 0.2;
+}
+.cycle-medals {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+}
+.cycle-medals b {
+  color: var(--text-2);
+}
+.cycle-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--card-2, rgba(127, 127, 127, 0.1));
+}
+.cycle-banner.ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.cycle-banner.ok .tiny {
+  color: var(--text-2);
+}
+.cycle-medal {
+  font-size: 30px;
+  line-height: 1;
+  animation: medal-pop 0.6s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+@keyframes medal-pop {
+  from { transform: scale(0.3) rotate(-20deg); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+/* 운동 완료 */
+.confetti {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 200;
+}
+.done-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 8px;
+  padding: 4px 12px;
+  border: 2px solid var(--ok);
+  border-radius: 999px;
+  color: var(--ok);
+  font-weight: 800;
+  font-size: 14px;
+  transform: rotate(-4deg);
+  animation: stamp-in 0.45s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+@keyframes stamp-in {
+  from { transform: scale(2.2) rotate(-12deg); opacity: 0; }
+  to { transform: rotate(-4deg); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .done-stamp, .cycle-medal { animation: none; }
+}

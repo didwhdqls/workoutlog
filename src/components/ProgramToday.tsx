@@ -1,11 +1,13 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { SUB_LABEL, type SubMuscle } from '../data/muscles';
 import type { MuscleFatigue } from '../lib/fatigue';
 import { dayLabel, routineLoad } from '../lib/program';
-import { programToday, yesterday } from '../lib/programToday';
+import { programToday } from '../lib/programToday';
+import { dayKey } from '../lib/calendar';
+import { settleCycle, slotStates, type SlotState } from '../lib/programCycle';
 import { useMaps, useStore } from '../store';
-import type { Routine } from '../types';
+import type { Program, ProgramCycleResult, Routine } from '../types';
 import { Icon } from './Icon';
 import { RoutineLine } from './RoutineSummary';
 
@@ -17,14 +19,21 @@ export function ProgramTodayCard({ fatigue, onStart }: { fatigue: Map<SubMuscle,
   const workouts = useStore((s) => s.workouts);
   const weekStart = useStore((s) => s.settings.weekStart);
   const active = useStore((s) => s.active);
-  const updateSettings = useStore((s) => s.updateSettings);
+  const skipSlot = useStore((s) => s.skipProgramSlot);
+  const settle = useStore((s) => s.settleProgram);
+  const cycles = useStore((s) => s.programCycles);
   const maps = useMaps();
+  // 사이클 준비 (7일 사이클은 주가 바뀌었으면 지난주 기록)
+  useEffect(() => {
+    settle();
+  }, [settle, progress?.id, programs]);
   const routines = useMemo(() => new Map(routinesList.map((r) => [r.id, r])), [routinesList]);
   const plan = useMemo(
     () => programToday(progress, programs, routines, workouts, weekStart),
     [progress, programs, routines, workouts, weekStart],
   );
   if (!plan) return null;
+  const mine = (cycles ?? []).filter((c) => c.programId === plan.program.id);
 
   const N = plan.program.days.length;
   const day = (i: number) => (plan.weekly ? `${dayLabel(i, N, weekStart)}요일` : dayLabel(i, N, weekStart));
@@ -48,10 +57,11 @@ export function ProgramTodayCard({ fatigue, onStart }: { fatigue: Map<SubMuscle,
         .map(([sub]) => SUB_LABEL[sub])
     : [];
 
-  const skip = () => {
-    // 오늘 칸을 넘기고 다음 칸을 오늘로
-    updateSettings({ program: { id: plan.program.id, next: (plan.idx + 1) % N, at: yesterday() } });
-  };
+  // 오늘 칸을 미완료로 넘기고 다음 칸을 오늘로
+  const skip = skipSlot;
+  const cycle = progress ? settleCycle(progress, plan.program, routines, weekStart).progress.cycle : undefined;
+  const states = slotStates(plan.program, routines, cycle, plan.idx, plan.doneToday);
+  const justEnded = mine.find((c) => dayKey(c.recordedAt) === dayKey(Date.now()));
 
   return (
     <div className="card" style={{ marginTop: 12, boxShadow: 'inset 0 0 0 1px var(--accent-soft)' }}>
@@ -61,6 +71,8 @@ export function ProgramTodayCard({ fatigue, onStart }: { fatigue: Map<SubMuscle,
         </span>
         <Icon name="chevron" size={14} />
       </Link>
+
+      {justEnded && <CycleBanner r={justEnded} weekly={plan.weekly} count={mine.filter((c) => c.complete).length} />}
 
       {showStart && (
         <>
@@ -97,6 +109,9 @@ export function ProgramTodayCard({ fatigue, onStart }: { fatigue: Map<SubMuscle,
               <button className="btn soft block sm" style={{ marginTop: 10 }} disabled={!!active} onClick={() => onStart(plan.next!.routine.id)}>
                 <Icon name="play" size={14} /> 그래도 {plan.next.routine.name} 하기
               </button>
+              <div className="tiny faint" style={{ marginTop: 4, textAlign: 'center' }}>
+                휴식일 운동은 오늘 기록으로만 남고 사이클 진행에는 들어가지 않아요
+              </div>
             </>
           )}
         </>
@@ -114,6 +129,80 @@ export function ProgramTodayCard({ fatigue, onStart }: { fatigue: Map<SubMuscle,
           )}
         </>
       )}
+
+      <CycleStrip p={plan.program} states={states} weekly={plan.weekly} weekStart={weekStart} routines={routines} history={mine} />
+    </div>
+  );
+}
+
+const MARK: Record<SlotState, string> = { done: '✓', skip: '✕', missed: '✕', today: '', todo: '', rest: '–', before: '' };
+
+/** 이번 사이클 칸별 진행 + 지난 사이클 메달 */
+function CycleStrip({
+  p,
+  states,
+  weekly,
+  weekStart,
+  routines,
+  history,
+}: {
+  p: Program;
+  states: SlotState[];
+  weekly: boolean;
+  weekStart: 0 | 1;
+  routines: Map<string, Routine>;
+  history: ProgramCycleResult[];
+}) {
+  const train = states.filter((s) => s !== 'rest' && s !== 'before');
+  const done = train.filter((s) => s === 'done').length;
+  const medals = history.filter((c) => c.complete).length;
+  return (
+    <div className="cycle-box">
+      <div className="cycle-strip">
+        {states.map((s, i) => {
+          const r = p.days[i] ? routines.get(p.days[i]!) : undefined;
+          return (
+            <div key={i} className={'cycle-slot s-' + s} title={r?.name ?? '휴식'}>
+              <span className="cycle-dot">{MARK[s]}</span>
+              <span className="cycle-lbl">{dayLabel(i, p.days.length, weekStart, true)}</span>
+            </div>
+          );
+        })}
+      </div>
+      <div className="row tiny muted" style={{ gap: 6, marginTop: 6 }}>
+        <span className="grow">
+          {weekly ? '이번 주' : '이번 사이클'} {done}/{train.length}
+        </span>
+        {history.length > 0 && (
+          <span className="cycle-medals">
+            완료 <b>🏅 {medals}</b>
+            {history.length > medals && <span> · 미완료 {history.length - medals}</span>}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** 사이클이 끝난 날 홈에 띄우는 표시 */
+function CycleBanner({ r, weekly, count }: { r: ProgramCycleResult; weekly: boolean; count: number }) {
+  const unit = weekly ? '주' : '사이클';
+  return r.complete ? (
+    <div className="cycle-banner ok">
+      <div className="cycle-medal">🏅</div>
+      <div>
+        <div style={{ fontWeight: 800 }}>{weekly ? '이번 주 프로그램 완료!' : '프로그램 사이클 완료!'}</div>
+        <div className="tiny">
+          운동 {r.total}일 모두 계획대로 해냈어요 · 완료 {unit} {count}번째
+        </div>
+      </div>
+    </div>
+  ) : (
+    <div className="cycle-banner">
+      <div>
+        <div style={{ fontWeight: 700 }}>{weekly ? '지난 주' : '이번 사이클'} 마침 · {r.done}/{r.total} 완료</div>
+        <div className="tiny muted">건너뛰거나 지나친 날이 있어 미완료로 남았어요. 다음 {unit}엔 🏅에 도전!</div>
+      </div>
     </div>
   );
 }
