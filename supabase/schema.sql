@@ -84,15 +84,25 @@ create table if not exists wl.programs (
   primary key (user_id, program_id)
 );
 
-/** 👏 응원: 친구 운동(post)에 누름. 운동이 지워지면 같이 지워짐 */
+/** 이모지 반응(👏💪🔥…): 친구 운동(post)에 누름. 한 사람이 이모지마다 하나씩. 운동이 지워지면 같이 지워짐 */
 create table if not exists wl.cheers (
   post_user uuid not null,
   workout_id text not null,
   from_id uuid not null references wl.users (id) on delete cascade,
+  emoji text not null default '👏',
   at timestamptz not null default now(),
-  primary key (post_user, workout_id, from_id),
+  primary key (post_user, workout_id, from_id, emoji),
   foreign key (post_user, workout_id) references wl.posts (user_id, workout_id) on delete cascade
 );
+-- 예전 버전(이모지 없이 👏 하나)에서 올리기
+alter table wl.cheers add column if not exists emoji text not null default '👏';
+do $$
+begin
+  if (select array_length(conkey, 1) from pg_constraint where conrelid = 'wl.cheers'::regclass and contype = 'p') = 3 then
+    alter table wl.cheers drop constraint cheers_pkey;
+    alter table wl.cheers add primary key (post_user, workout_id, from_id, emoji);
+  end if;
+end $$;
 
 -- ── 내부 도우미 (wl 스키마: 앱에서 직접 못 부름) ──────────────
 
@@ -483,7 +493,7 @@ language sql stable as $$
     'at', (extract(epoch from p.at) * 1000)::bigint,
     'data', p.data,
     'cheers', coalesce((
-      select jsonb_agg(jsonb_build_object('id', u.id, 'nickname', u.nickname) order by c.at)
+      select jsonb_agg(jsonb_build_object('id', u.id, 'nickname', u.nickname, 'emoji', c.emoji) order by c.at)
       from wl.cheers c join wl.users u on u.id = c.from_id
       where c.post_user = p.user_id and c.workout_id = p.workout_id
         and (c.from_id = viewer or c.from_id = p.user_id or wl.is_friend(viewer, c.from_id) or p.user_id = viewer)
@@ -588,18 +598,23 @@ begin
   return jsonb_build_object('count', i);
 end $$;
 
-/** 친구 운동에 👏 응원 (p_on = false면 취소). 친구 운동에만 */
-create or replace function public.wl_cheer(p_token text, p_user uuid, p_workout text, p_on boolean) returns jsonb
+/** 친구 운동에 이모지 반응 (p_on = false면 취소). 친구 운동에만 */
+drop function if exists public.wl_cheer(text, uuid, text, boolean);
+create or replace function public.wl_cheer(p_token text, p_user uuid, p_workout text, p_emoji text, p_on boolean) returns jsonb
 language plpgsql security definer set search_path = wl, public as $$
 declare
   me uuid := wl.auth(p_token);
 begin
   if not wl.is_friend(me, p_user) then perform wl.err('not_friend'); end if;
   if not exists (select 1 from wl.posts where user_id = p_user and workout_id = p_workout) then perform wl.err('no_post'); end if;
+  if p_emoji is null or length(p_emoji) < 1 or length(p_emoji) > 8 then perform wl.err('bad_emoji'); end if;
   if p_on then
-    insert into wl.cheers (post_user, workout_id, from_id) values (p_user, p_workout, me) on conflict do nothing;
+    if (select count(*) from wl.cheers where post_user = p_user and workout_id = p_workout and from_id = me) >= 10 then
+      perform wl.err('too_big');
+    end if;
+    insert into wl.cheers (post_user, workout_id, from_id, emoji) values (p_user, p_workout, me, p_emoji) on conflict do nothing;
   else
-    delete from wl.cheers where post_user = p_user and workout_id = p_workout and from_id = me;
+    delete from wl.cheers where post_user = p_user and workout_id = p_workout and from_id = me and emoji = p_emoji;
   end if;
   return coalesce((select wl.post_json(p, me) from wl.posts p where p.user_id = p_user and p.workout_id = p_workout), 'null'::jsonb);
 end $$;
@@ -611,7 +626,7 @@ declare
   me uuid := wl.auth(p_token);
 begin
   return coalesce((
-    select jsonb_agg(jsonb_build_object('user', wl.user_json(c.from_id), 'workout_id', c.workout_id, 'name', p.data ->> 'name',
+    select jsonb_agg(jsonb_build_object('user', wl.user_json(c.from_id), 'workout_id', c.workout_id, 'name', p.data ->> 'name', 'emoji', c.emoji,
                                         'at', (extract(epoch from c.at) * 1000)::bigint) order by c.at desc)
     from (select * from wl.cheers where post_user = me and at > now() - interval '30 days' order by at desc limit 50) c
     join wl.posts p on p.user_id = c.post_user and p.workout_id = c.workout_id

@@ -4,7 +4,7 @@ import { ask, notify } from '../components/Dialog';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
 import { dayKey, parseDayKey } from '../lib/calendar';
-import { errorText, rpc, socialReady, type AuthResult, type CheerNote, type FriendsInfo, type Post, type Profile, type ProgramData, type Relation, type RoutineData, type SUser } from '../lib/socialApi';
+import { errorText, rpc, socialReady, type AuthResult, type CheerNote, REACTIONS, type FriendsInfo, type Post, type Profile, type ProgramData, type Relation, type RoutineData, type SUser } from '../lib/socialApi';
 import { planProgramImport, planRoutineImport } from '../lib/socialImport';
 import { dayLabel as slotLabel, weeksOf } from '../lib/program';
 import { fmtDurationLong, fmtTime } from '../lib/util';
@@ -391,11 +391,11 @@ function FriendsHome() {
 
       {newCheers.length > 0 && (
         <div className="card row" style={{ gap: 10, boxShadow: 'inset 0 0 0 1px var(--accent)' }}>
-          <span style={{ fontSize: 22 }}>👏</span>
+          <span style={{ fontSize: 22 }}>{newCheers[0].emoji ?? '👏'}</span>
           <div className="grow small" style={{ minWidth: 0 }}>
             {newCheers.slice(0, 3).map((c, i) => (
               <div key={i} className="ellipsis">
-                <b>{c.user.nickname}</b>님이 '{c.name}'에 응원했어요
+                <b>{c.user.nickname}</b> {c.emoji ?? '👏'} <span className="muted">{c.name}</span>
               </div>
             ))}
             {newCheers.length > 3 && <div className="tiny muted">외 {newCheers.length - 3}개</div>}
@@ -549,25 +549,29 @@ function PostCard({ p: p0, mine, hideUser }: { p: Post; mine?: boolean; hideUser
   const [busy, setBusy] = useState(false);
   const d = p.data;
   const cheers = p.cheers ?? [];
-  const cheered = cheers.some((c) => c.id === meId);
   const isMine = mine ?? p.user.id === meId;
-  const cheer = async () => {
+  const emo = (c: { emoji?: string }) => c.emoji ?? '👏';
+  // 이모지별 누른 사람
+  const byEmoji = REACTIONS.map((e) => {
+    const who = cheers.filter((c) => emo(c) === e);
+    return { e, n: who.length, mine: who.some((c) => c.id === meId), names: who.map((c) => (c.id === meId ? '나' : c.nickname)) };
+  });
+  const react = async (e: string, on: boolean) => {
     if (busy) return;
     setBusy(true);
     // 바로 반영하고 서버 결과로 맞춤
-    const optimistic = cheered ? cheers.filter((c) => c.id !== meId) : [...cheers, { id: meId ?? '', nickname: '나' }];
+    const optimistic = on ? [...cheers, { id: meId ?? '', nickname: '나', emoji: e }] : cheers.filter((c) => !(c.id === meId && emo(c) === e));
     setP({ ...p, cheers: optimistic });
     try {
-      const r = await call<Post | null>('wl_cheer', { p_user: p.user.id, p_workout: p.id, p_on: !cheered });
+      const r = await call<Post | null>('wl_cheer', { p_user: p.user.id, p_workout: p.id, p_emoji: e, p_on: on });
       if (r) setP(r);
-    } catch (e) {
+    } catch (err) {
       setP(p);
-      await notify('응원하지 못했어요', errorText(e));
+      await notify('반응을 남기지 못했어요', errorText(err));
     } finally {
       setBusy(false);
     }
   };
-  const names = cheers.map((c) => (c.id === meId ? '나' : c.nickname));
   const shown = open ? d.ex : d.ex.slice(0, 4);
   return (
     <div className="card">
@@ -635,18 +639,30 @@ function PostCard({ p: p0, mine, hideUser }: { p: Post; mine?: boolean; hideUser
         )}
       </div>
       {(!isMine || cheers.length > 0) && (
-        <div className="row" style={{ gap: 8, marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--line)' }}>
-          {!isMine && (
-            <button className={'btn sm ' + (cheered ? 'primary' : 'soft')} onClick={() => void cheer()} aria-pressed={cheered} disabled={busy}>
-              👏 {cheered ? '응원했어요' : '응원하기'}
-            </button>
-          )}
-          {cheers.length > 0 && (
-            <span className="tiny muted grow ellipsis">
-              👏 {names.slice(0, 3).join(', ')}
-              {names.length > 3 && ` 외 ${names.length - 3}명`}
-            </span>
-          )}
+        <div className="reactions">
+          {byEmoji
+            .filter((x) => !isMine || x.n > 0)
+            .map((x) =>
+              isMine ? (
+                <span key={x.e} className="react" title={x.names.join(', ')}>
+                  {x.e}
+                  <b>{x.n}</b>
+                </span>
+              ) : (
+                <button
+                  key={x.e}
+                  className={'react' + (x.mine ? ' on' : '')}
+                  aria-pressed={x.mine}
+                  aria-label={`${x.e}${x.n ? ` ${x.n}` : ''}`}
+                  title={x.names.join(', ')}
+                  disabled={busy}
+                  onClick={() => void react(x.e, !x.mine)}
+                >
+                  {x.e}
+                  {x.n > 0 && <b>{x.n}</b>}
+                </button>
+              ),
+            )}
         </div>
       )}
     </div>

@@ -1589,3 +1589,39 @@ input.body-in {
   margin-left: 1px;
   box-shadow: none !important;
 }
+
+/* 운동 카드 이모지 반응 */
+.reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.react {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  min-width: 40px;
+  justify-content: center;
+  padding: 0 9px;
+  border-radius: 15px;
+  background: var(--surface-2);
+  font-size: 15px;
+  line-height: 1;
+}
+.react b {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.react.on {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.react.on b {
+  color: var(--accent);
+}

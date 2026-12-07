@@ -118,8 +118,8 @@ export interface Post {
   id: string;
   at: number;
   data: PostData;
-  /** 👏 응원한 사람 (내가 볼 수 있는 사람만) */
-  cheers?: { id: string; nickname: string }[];
+  /** 이모지 반응 (내가 볼 수 있는 사람만) */
+  cheers?: { id: string; nickname: string; emoji?: string }[];
 }
 
 /** 가져오기용: 운동·기구 정의 (친구 앱에 없으면 새로 만듦) */
@@ -166,8 +166,12 @@ export interface CheerNote {
   user: SUser;
   workout_id: string;
   name: string;
+  emoji?: string;
   at: number;
 }
+
+/** 운동 카드에 누를 수 있는 이모지 */
+export const REACTIONS = ['👏', '💪', '🏋️', '🔥', '❤️', '👍'];
 
 export interface AuthResult {
   token: string;
