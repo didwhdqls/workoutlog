@@ -4,6 +4,7 @@ import { latestBodyweight } from './lib/stats';
 import { rpc, socialReady, SocialError, type AuthResult, type SUser } from './lib/socialApi';
 import { hashOf, postData, programData, routineData, SHARE_DAYS, workoutShared } from './lib/socialData';
 import { useStore } from './store';
+import { setAvatarFetcher } from './lib/avatar';
 
 /**
  * 친구 기능 로그인 상태와 서버 동기화 기록.
@@ -167,3 +168,6 @@ export function startSocialSync(): () => void {
     window.removeEventListener('online', onOnline);
   };
 }
+
+// 친구 프로필 사진은 로그인 토큰으로 받아 옴
+setAvatarFetcher((ids) => call<Record<string, string>>('wl_avatars', { p_ids: ids }));

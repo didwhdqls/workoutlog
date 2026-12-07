@@ -33,6 +33,10 @@ create table if not exists wl.users (
   created_at timestamptz not null default now()
 );
 
+-- 프로필 사진 (작게 줄인 JPEG data URL). avatar_at = 바꾼 때 (앱 캐시 버전)
+alter table wl.users add column if not exists avatar text;
+alter table wl.users add column if not exists avatar_at timestamptz;
+
 create table if not exists wl.sessions (
   token_hash text primary key,
   user_id uuid not null references wl.users (id) on delete cascade,
@@ -179,7 +183,9 @@ end $$;
 
 create or replace function wl.user_json(uid uuid) returns jsonb
 language sql stable as $$
-  select jsonb_build_object('id', id, 'username', username, 'nickname', nickname) from wl.users where id = uid
+  select jsonb_build_object('id', id, 'username', username, 'nickname', nickname,
+                            'avatar_v', (extract(epoch from avatar_at) * 1000)::bigint)
+  from wl.users where id = uid
 $$;
 
 create or replace function wl.is_friend(a uuid, b uuid) returns boolean
@@ -631,6 +637,29 @@ begin
     from (select * from wl.cheers where post_user = me and at > now() - interval '30 days' order by at desc limit 50) c
     join wl.posts p on p.user_id = c.post_user and p.workout_id = c.workout_id
   ), '[]'::jsonb);
+end $$;
+
+/** 프로필 사진 바꾸기 (null이면 지움). 앱에서 128px JPEG로 줄여서 보냄 */
+create or replace function public.wl_set_avatar(p_token text, p_data text) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+begin
+  if p_data is not null and (p_data !~ '^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$' or length(p_data) > 80000) then
+    perform wl.err('bad_image');
+  end if;
+  update wl.users set avatar = p_data, avatar_at = case when p_data is null then null else now() end where id = me;
+  return wl.user_json(me);
+end $$;
+
+/** 프로필 사진 여러 명 한 번에: {id: data URL}. 사진이 없는 사람은 빠짐 */
+create or replace function public.wl_avatars(p_token text, p_ids uuid[]) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+begin
+  if array_length(p_ids, 1) > 100 then perform wl.err('too_big'); end if;
+  return coalesce((select jsonb_object_agg(id, avatar) from wl.users where id = any (p_ids) and avatar is not null), '{}'::jsonb);
 end $$;
 
 -- 내부 도우미는 앱에서 못 부르게

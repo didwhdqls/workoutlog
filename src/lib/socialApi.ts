@@ -62,6 +62,7 @@ const ERROR_TEXT: Record<string, string> = {
   too_many_friends: '친구는 300명까지예요.',
   too_many_requests: '보낸 친구 요청이 너무 많아요. 수락을 기다리는 요청을 정리해 주세요.',
   too_big: '올릴 내용이 너무 커요.',
+  bad_image: '이 사진은 쓸 수 없어요. 다른 사진을 골라 주세요.',
   no_post: '친구가 이 운동을 지웠거나 공유를 껐어요.',
 };
 
@@ -74,6 +75,8 @@ export interface SUser {
   id: string;
   username: string;
   nickname: string;
+  /** 프로필 사진 버전 (바꾼 시각). 없으면 사진 없음 */
+  avatar_v?: number | null;
 }
 export type Relation = 'self' | 'friend' | 'outgoing' | 'incoming' | 'none';
 

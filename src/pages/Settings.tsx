@@ -10,7 +10,7 @@ import { fmtRest } from '../lib/util';
 import { exportData, useStore, type DataState } from '../store';
 import { errorText, socialReady } from '../lib/socialApi';
 import { call, signOutLocal, useSocial } from '../social';
-import { RecoverySheet } from './Friends';
+import { Avatar, RecoverySheet } from './Friends';
 
 function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
@@ -368,6 +368,11 @@ function AccountSection() {
       </p>
       <div className="list">
         <Toggle label="내 운동을 친구에게 공유 (기본값)" on={share} onChange={(v) => update({ shareWorkouts: v })} />
+        <button className="list-item" onClick={() => navigate(`/friends/${me.id}`)}>
+          <Avatar u={me} size={28} />
+          <span className="grow">내 프로필 · 사진</span>
+          <Icon name="chevron" size={18} />
+        </button>
         <div className="list-item">
           <span className="grow">아이디</span>
           <span className="muted">@{me.username}</span>

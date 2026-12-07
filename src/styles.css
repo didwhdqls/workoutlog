@@ -1625,3 +1625,25 @@ input.body-in {
 .react.on b {
   color: var(--accent);
 }
+
+/* 내 프로필 사진 고르기 */
+.photo-pick {
+  position: relative;
+  flex: none;
+  border-radius: 50%;
+  padding: 0;
+}
+.photo-pick-badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 22px;
+  height: 22px;
+  border-radius: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: 0 0 0 2px var(--bg);
+}

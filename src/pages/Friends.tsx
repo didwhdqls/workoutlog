@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ask, notify } from '../components/Dialog';
 import { Icon } from '../components/Icon';
@@ -6,6 +6,8 @@ import { Sheet } from '../components/Sheet';
 import { dayKey, parseDayKey } from '../lib/calendar';
 import { errorText, rpc, socialReady, type AuthResult, type CheerNote, REACTIONS, type FriendsInfo, type Post, type Profile, type ProgramData, type Relation, type RoutineData, type SUser } from '../lib/socialApi';
 import { planProgramImport, planRoutineImport } from '../lib/socialImport';
+import { imageToAvatar, putAvatar, useAvatarSrc } from '../lib/avatar';
+import { ActionSheet } from '../components/Sheet';
 import { dayLabel as slotLabel, weeksOf } from '../lib/program';
 import { fmtDurationLong, fmtTime } from '../lib/util';
 import { fmtVolume } from '../lib/stats';
@@ -367,9 +369,14 @@ function FriendsHome() {
       </div>
 
       <div className="row tiny muted" style={{ gap: 6, margin: '-4px 2px 12px', flexWrap: 'wrap' }}>
-        <span>
-          <b style={{ color: 'var(--text-2)' }}>{me?.nickname}</b> @{me?.username}
-        </span>
+        {me && (
+          <Link to={`/friends/${me.id}`} className="row" style={{ gap: 6 }}>
+            <Avatar u={me} size={20} />
+            <span>
+              <b style={{ color: 'var(--text-2)' }}>{me.nickname}</b> @{me.username}
+            </span>
+          </Link>
+        )}
         <span>·</span>
         <Link to="/settings" style={{ textDecoration: 'underline' }}>
           내 운동 공유 {shareDefault ? '켬' : '끔'}
@@ -516,9 +523,21 @@ function dayLabelOf(ts: number) {
 
 const AVATAR_HUES = [12, 40, 145, 190, 220, 265, 310, 340];
 export function Avatar({ u, size = 34 }: { u: SUser; size?: number }) {
+  const src = useAvatarSrc(u);
   let h = 0;
   for (const c of u.id) h = (h * 31 + c.charCodeAt(0)) | 0;
   const hue = AVATAR_HUES[Math.abs(h) % AVATAR_HUES.length];
+  if (src)
+    return (
+      <img
+        src={src}
+        alt=""
+        aria-hidden="true"
+        width={size}
+        height={size}
+        style={{ width: size, height: size, flex: 'none', borderRadius: size, objectFit: 'cover', background: 'var(--surface-2)', display: 'inline-block' }}
+      />
+    );
   return (
     <span
       aria-hidden="true"
@@ -916,10 +935,15 @@ export function FriendProfile() {
       {p && (
         <>
           <div className="row" style={{ gap: 12, marginBottom: 6 }}>
-            <Avatar u={p.user} size={48} />
+            {isMe ? (
+              <PhotoPicker user={p.user} onChanged={(u) => setP({ ...p, user: u })} />
+            ) : (
+              <Avatar u={p.user} size={64} />
+            )}
             <div className="grow">
               <div style={{ fontWeight: 800, fontSize: 20 }}>{p.user.nickname}</div>
               <div className="small faint">@{p.user.username}</div>
+              {isMe && <div className="tiny muted" style={{ marginTop: 2 }}>친구에게 보이는 내 프로필이에요. 사진을 눌러 바꿔요.</div>}
             </div>
           </div>
 
@@ -1164,5 +1188,73 @@ function SharedProgramCard({ data, canImport, onImport }: { data: ProgramData; c
         )}
       </div>
     </div>
+  );
+}
+
+/** 내 프로필 사진: 누르면 사진 고르기 / 지우기 */
+export function PhotoPicker({ user, onChanged, size = 64 }: { user: SUser; onChanged?: (u: SUser) => void; size?: number }) {
+  const [menu, setMenu] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const hasPhoto = !!user.avatar_v;
+
+  const set = async (data: string | null) => {
+    setBusy(true);
+    try {
+      const u = await call<SUser>('wl_set_avatar', { p_data: data });
+      putAvatar(u.id, u.avatar_v, data);
+      useSocial.setState({ me: u });
+      onChanged?.(u);
+    } catch (e) {
+      await notify('사진을 바꾸지 못했어요', errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <button
+        className="photo-pick"
+        style={{ width: size, height: size }}
+        onClick={() => (hasPhoto ? setMenu(true) : fileRef.current?.click())}
+        disabled={busy}
+        aria-label="프로필 사진 바꾸기"
+      >
+        <Avatar u={user} size={size} />
+        <span className="photo-pick-badge" aria-hidden="true">
+          <Icon name={busy ? 'timer' : 'edit'} size={12} />
+        </span>
+      </button>
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (!f) return;
+          let data: string;
+          try {
+            data = await imageToAvatar(f);
+          } catch {
+            await notify('사진을 읽지 못했어요', '다른 사진을 골라 주세요.');
+            return;
+          }
+          await set(data);
+        }}
+      />
+      {menu && (
+        <ActionSheet
+          title="프로필 사진"
+          onClose={() => setMenu(false)}
+          actions={[
+            { label: '다른 사진 고르기', onClick: () => fileRef.current?.click() },
+            { label: '사진 지우기', danger: true, onClick: () => void set(null) },
+          ]}
+        />
+      )}
+    </>
   );
 }
