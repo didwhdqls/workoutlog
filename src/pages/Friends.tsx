@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ask, notify } from '../components/Dialog';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
-import { dayKey } from '../lib/calendar';
+import { dayKey, parseDayKey } from '../lib/calendar';
 import { errorText, rpc, socialReady, type AuthResult, type FriendsInfo, type Post, type Profile, type Relation, type SUser } from '../lib/socialApi';
 import { fmtDurationLong, fmtTime } from '../lib/util';
 import { fmtVolume } from '../lib/stats';
@@ -255,6 +255,23 @@ function FriendsHome() {
   const [err, setErr] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [listOpen, setListOpen] = useState(false);
+  // 달력에서 고른 날 (YYYY-MM-DD)과 그날 운동
+  const [picked, setPicked] = useState<string | null>(null);
+  const [dayPosts, setDayPosts] = useState<Post[] | null>(null);
+  useEffect(() => {
+    if (!picked) return;
+    let alive = true;
+    setDayPosts(null);
+    const d = parseDayKey(picked)!;
+    const from = d.getTime();
+    const to = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
+    call<Post[]>('wl_feed_range', { p_from: from, p_to: to })
+      .then((r) => alive && setDayPosts(r))
+      .catch((e) => alive && (setDayPosts([]), setErr(errorText(e))));
+    return () => {
+      alive = false;
+    };
+  }, [picked]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -414,7 +431,23 @@ function FriendsHome() {
         </>
       )}
 
-      {groups.map((g) => (
+      {nFriends > 0 && <FriendCalendar friends={friends!.friends} picked={picked} onPick={setPicked} />}
+
+      {picked && (
+        <>
+          <div className="section-title">
+            {dayLabelOf(parseDayKey(picked)!.getTime())} 운동
+            <button className="btn ghost sm" onClick={() => setPicked(null)}>
+              전체 보기
+            </button>
+          </div>
+          {dayPosts === null && <div className="empty">불러오는 중…</div>}
+          {dayPosts?.length === 0 && <div className="empty">이 날에는 공유된 운동이 없어요.</div>}
+          {dayPosts?.map((p) => <PostCard key={p.user.id + p.id} p={p} mine={p.user.id === me?.id} />)}
+        </>
+      )}
+
+      {!picked && groups.map((g) => (
         <div key={g.key}>
           <div className="section-title">{g.label}</div>
           {g.posts.map((p) => (
@@ -422,12 +455,12 @@ function FriendsHome() {
           ))}
         </div>
       ))}
-      {more && (
+      {more && !picked && (
         <button className="btn ghost sm block" onClick={() => void loadMore()}>
           더 보기
         </button>
       )}
-      {friends && !feed.length && nFriends > 0 && <div className="empty">최근 30일 동안 공유된 운동이 없어요.</div>}
+      {!picked && friends && !feed.length && nFriends > 0 && <div className="empty">최근 30일 동안 공유된 운동이 없어요.</div>}
       {loading && !friends && <div className="empty">불러오는 중…</div>}
 
       {adding && (
@@ -825,6 +858,128 @@ export function FriendProfile() {
           )}
         </>
       )}
+    </div>
+  );
+}
+
+// ─── 친구 달력 ──────────────────────────────────────────────
+const WINDOW_DAYS = 30;
+
+/** 친구가 운동한 날 달력 (최근 30일). 날을 누르면 그날 운동만 */
+function FriendCalendar({
+  friends,
+  picked,
+  onPick,
+}: {
+  friends: FriendsInfo['friends'];
+  picked: string | null;
+  onPick: (k: string | null) => void;
+}) {
+  const [cursor, setCursor] = useState(() => {
+    const d = new Date();
+    return { y: d.getFullYear(), m: d.getMonth() };
+  });
+  const [days, setDays] = useState<{ u: string; at: number }[] | null>(null);
+  const users = useMemo(() => new Map(friends.map((f) => [f.id, f as SUser])), [friends]);
+
+  const from = new Date(cursor.y, cursor.m, 1).getTime();
+  const to = new Date(cursor.y, cursor.m + 1, 1).getTime();
+  const windowStart = Date.now() - WINDOW_DAYS * 864e5;
+  const canPrev = from > windowStart;
+  const canNext = to <= Date.now();
+
+  useEffect(() => {
+    let alive = true;
+    call<{ u: string; at: number }[]>('wl_days', { p_from: from, p_to: to })
+      .then((r) => alive && setDays(r))
+      .catch(() => alive && setDays([]));
+    return () => {
+      alive = false;
+    };
+  }, [from, to, friends]);
+
+  // 날짜 → 그날 운동한 친구 (중복 없이, 먼저 한 순)
+  const byDay = useMemo(() => {
+    const m = new Map<string, SUser[]>();
+    for (const d of days ?? []) {
+      const u = users.get(d.u);
+      if (!u) continue;
+      const k = dayKey(d.at);
+      const list = m.get(k) ?? [];
+      if (!list.some((x) => x.id === u.id)) list.push(u);
+      m.set(k, list);
+    }
+    return m;
+  }, [days, users]);
+
+  const first = new Date(cursor.y, cursor.m, 1).getDay();
+  const count = new Date(cursor.y, cursor.m + 1, 0).getDate();
+  const todayKey = dayKey(Date.now());
+  const windowKey = dayKey(windowStart);
+  const move = (d: number) => {
+    onPick(null);
+    setDays(null);
+    setCursor((c) => {
+      const m = c.m + d;
+      return { y: c.y + Math.floor(m / 12), m: ((m % 12) + 12) % 12 };
+    });
+  };
+  const activeFriends = new Set([...byDay.values()].flat().map((u) => u.id)).size;
+
+  return (
+    <div className="card" style={{ marginTop: 12 }}>
+      <div className="row" style={{ marginBottom: 10 }}>
+        <button className="icon-btn" onClick={() => move(-1)} disabled={!canPrev} aria-label="이전 달">
+          <Icon name="back" size={18} />
+        </button>
+        <div className="grow" style={{ textAlign: 'center', fontWeight: 700 }}>
+          {cursor.y}년 {cursor.m + 1}월
+          <div className="tiny muted" style={{ fontWeight: 500 }}>
+            {days === null ? '불러오는 중…' : `운동한 날 ${byDay.size}일 · 친구 ${activeFriends}명`}
+          </div>
+        </div>
+        <button className="icon-btn" onClick={() => move(1)} disabled={!canNext} aria-label="다음 달">
+          <Icon name="chevron" size={18} />
+        </button>
+      </div>
+      <div className="cal">
+        {['일', '월', '화', '수', '목', '금', '토'].map((d) => (
+          <div key={d} className="dow">
+            {d}
+          </div>
+        ))}
+        {Array.from({ length: first }, (_, i) => (
+          <div key={'b' + i} />
+        ))}
+        {Array.from({ length: count }, (_, i) => i + 1).map((d) => {
+          const k = dayKey(new Date(cursor.y, cursor.m, d).getTime());
+          const list = byDay.get(k);
+          const out = k > todayKey || k < windowKey;
+          const cls = ['day', list && 'has', k === todayKey && 'today', k === picked && 'picked', out && 'out'].filter(Boolean).join(' ');
+          return (
+            <button
+              key={d}
+              className={cls}
+              disabled={out}
+              onClick={() => onPick(k === picked ? null : k)}
+              aria-label={`${cursor.m + 1}월 ${d}일${list ? ` ${list.map((u) => u.nickname).join(', ')} 운동` : ''}`}
+            >
+              <span className="num">{d}</span>
+              {list && (
+                <span className="cal-faces">
+                  {list.slice(0, 3).map((u) => (
+                    <Avatar key={u.id} u={u} size={13} />
+                  ))}
+                  {list.length > 3 && <span className="more">+{list.length - 3}</span>}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      <div className="tiny faint" style={{ marginTop: 8, textAlign: 'center' }}>
+        친구가 공유한 최근 30일 운동이에요. 날짜를 누르면 그날 운동만 보여요.
+      </div>
     </div>
   );
 }

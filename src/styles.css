@@ -1564,3 +1564,28 @@ input.body-in {
 .switch.on::after {
   left: 21px;
 }
+
+/* 친구 달력: 그날 운동한 친구 얼굴 */
+.cal .day.out {
+  opacity: 0.35;
+}
+.cal-faces {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cal-faces > span {
+  box-shadow: 0 0 0 1.5px var(--surface);
+}
+.cal-faces > span + span {
+  margin-left: -4px;
+}
+.cal .day.picked .cal-faces > span {
+  box-shadow: 0 0 0 1.5px var(--accent);
+}
+.cal-faces .more {
+  font-size: 8.5px;
+  font-weight: 800;
+  margin-left: 1px;
+  box-shadow: none !important;
+}

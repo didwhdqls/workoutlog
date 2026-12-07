@@ -501,6 +501,41 @@ begin
   );
 end $$;
 
+/** 친구 탭 달력: 기간 안에 친구들이 운동한 때 (사람·시각만, 최근 30일) */
+create or replace function public.wl_days(p_token text, p_from bigint, p_to bigint) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+begin
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('u', p.user_id, 'at', (extract(epoch from p.at) * 1000)::bigint) order by p.at)
+    from wl.posts p
+    where p.user_id in (select friend_id from wl.friends where user_id = me)
+      and p.at >= to_timestamp(p_from::double precision / 1000)
+      and p.at < to_timestamp(p_to::double precision / 1000)
+      and p.at > now() - interval '30 days'
+  ), '[]'::jsonb);
+end $$;
+
+/** 달력에서 고른 날: 그 기간의 운동 (친구들과 나, 최근 30일) */
+create or replace function public.wl_feed_range(p_token text, p_from bigint, p_to bigint) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+begin
+  return coalesce((
+    select jsonb_agg(wl.post_json(p) order by p.at desc)
+    from (
+      select * from wl.posts p
+      where (p.user_id = me or p.user_id in (select friend_id from wl.friends where user_id = me))
+        and p.at >= to_timestamp(p_from::double precision / 1000)
+        and p.at < to_timestamp(p_to::double precision / 1000)
+        and p.at > now() - interval '30 days'
+      order by p.at desc
+      limit 100
+    ) p), '[]'::jsonb);
+end $$;
+
 -- 내부 도우미는 앱에서 못 부르게
 revoke all on all functions in schema wl from public;
 do $$
