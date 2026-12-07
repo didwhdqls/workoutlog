@@ -1,0 +1,511 @@
+-- ─────────────────────────────────────────────────────────────
+-- 운동기록 친구 기능 서버 (Supabase)
+-- Supabase 대시보드 → SQL Editor → 이 파일 내용을 통째로 붙여 넣고 Run.
+-- 여러 번 실행해도 됩니다 (함수는 새로 덮어씀, 데이터는 그대로).
+--
+-- 구조
+-- - 자체 로그인: 아이디 + 비밀번호 + 복구 코드 (이메일 없음). Supabase Auth는 쓰지 않음.
+-- - 테이블은 모두 wl 스키마에 두고 앱(anon 키)은 직접 못 읽음.
+--   앱은 public.wl_* 함수만 부를 수 있고, 함수 안에서 로그인 토큰과 친구 관계를 확인.
+-- - 서버에 올라가는 것: 아이디·닉네임, 공유한 운동 요약(최근 40일), 공유한 루틴.
+-- ─────────────────────────────────────────────────────────────
+
+create schema if not exists extensions;
+create extension if not exists pgcrypto with schema extensions;
+
+create schema if not exists wl;
+revoke all on schema wl from public;
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    execute 'revoke all on schema wl from anon, authenticated';
+  end if;
+end $$;
+
+create table if not exists wl.users (
+  id uuid primary key default gen_random_uuid(),
+  username text not null unique,
+  nickname text not null,
+  pw_hash text not null,
+  recovery_hash text not null,
+  fails int not null default 0,
+  locked_until timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists wl.sessions (
+  token_hash text primary key,
+  user_id uuid not null references wl.users (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  used_at timestamptz not null default now()
+);
+create index if not exists sessions_user on wl.sessions (user_id);
+
+create table if not exists wl.requests (
+  from_id uuid not null references wl.users (id) on delete cascade,
+  to_id uuid not null references wl.users (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (from_id, to_id)
+);
+create index if not exists requests_to on wl.requests (to_id);
+
+create table if not exists wl.friends (
+  user_id uuid not null references wl.users (id) on delete cascade,
+  friend_id uuid not null references wl.users (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (user_id, friend_id)
+);
+
+create table if not exists wl.posts (
+  user_id uuid not null references wl.users (id) on delete cascade,
+  workout_id text not null,
+  at timestamptz not null,
+  data jsonb not null,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, workout_id)
+);
+create index if not exists posts_user_at on wl.posts (user_id, at desc);
+
+create table if not exists wl.routines (
+  user_id uuid not null references wl.users (id) on delete cascade,
+  routine_id text not null,
+  pos int not null default 0,
+  data jsonb not null,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, routine_id)
+);
+
+-- ── 내부 도우미 (wl 스키마: 앱에서 직접 못 부름) ──────────────
+
+create or replace function wl.err(code text) returns void
+language plpgsql as $$
+begin
+  raise exception using message = code, errcode = 'P0001';
+end $$;
+
+create or replace function wl.sha(t text) returns text
+language sql immutable as $$
+  select encode(extensions.digest(t, 'sha256'), 'hex')
+$$;
+
+create or replace function wl.new_session(uid uuid) returns text
+language plpgsql as $$
+declare
+  t text := encode(extensions.gen_random_bytes(32), 'hex');
+begin
+  insert into wl.sessions (token_hash, user_id) values (wl.sha(t), uid);
+  -- 한 계정당 기기(로그인) 20개까지
+  delete from wl.sessions s
+  where s.user_id = uid
+    and s.token_hash not in (select token_hash from wl.sessions where user_id = uid order by used_at desc limit 20);
+  return t;
+end $$;
+
+/** 복구 코드: 헷갈리는 글자(0 O 1 I L) 뺀 12자, XXXX-XXXX-XXXX */
+create or replace function wl.new_recovery() returns text
+language plpgsql as $$
+declare
+  abc text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  b bytea := extensions.gen_random_bytes(12);
+  out text := '';
+begin
+  for i in 0..11 loop
+    out := out || substr(abc, (get_byte(b, i) % length(abc)) + 1, 1);
+    if i in (3, 7) then out := out || '-'; end if;
+  end loop;
+  return out;
+end $$;
+
+create or replace function wl.norm_recovery(c text) returns text
+language sql immutable as $$
+  select upper(regexp_replace(coalesce(c, ''), '[^A-Za-z0-9]', '', 'g'))
+$$;
+
+create or replace function wl.hash(p text) returns text
+language sql as $$
+  select extensions.crypt(p, extensions.gen_salt('bf', 8))
+$$;
+
+create or replace function wl.ok(p text, h text) returns boolean
+language sql as $$
+  select h is not null and extensions.crypt(p, h) = h
+$$;
+
+/** 로그인 토큰 → 사용자 id (180일 안 쓰면 만료) */
+create or replace function wl.auth(p_token text) returns uuid
+language plpgsql as $$
+declare
+  uid uuid;
+  used timestamptz;
+begin
+  select user_id, used_at into uid, used from wl.sessions where token_hash = wl.sha(coalesce(p_token, ''));
+  if uid is null or used < now() - interval '180 days' then
+    perform wl.err('auth');
+  end if;
+  if used < now() - interval '1 hour' then
+    update wl.sessions set used_at = now() where token_hash = wl.sha(p_token);
+  end if;
+  return uid;
+end $$;
+
+create or replace function wl.user_json(uid uuid) returns jsonb
+language sql stable as $$
+  select jsonb_build_object('id', id, 'username', username, 'nickname', nickname) from wl.users where id = uid
+$$;
+
+create or replace function wl.is_friend(a uuid, b uuid) returns boolean
+language sql stable as $$
+  select exists (select 1 from wl.friends where user_id = a and friend_id = b)
+$$;
+
+create or replace function wl.check_password(p text) returns void
+language plpgsql as $$
+begin
+  if p is null or length(p) < 6 or length(p) > 72 then perform wl.err('bad_password'); end if;
+end $$;
+
+create or replace function wl.check_nickname(n text) returns text
+language plpgsql as $$
+declare
+  t text := btrim(coalesce(n, ''));
+begin
+  if length(t) < 1 or length(t) > 20 then perform wl.err('bad_nickname'); end if;
+  return t;
+end $$;
+
+-- ── 계정 ────────────────────────────────────────────────────
+
+create or replace function public.wl_signup(p_username text, p_password text, p_nickname text) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  u text := lower(btrim(coalesce(p_username, '')));
+  n text;
+  rc text := wl.new_recovery();
+  uid uuid;
+begin
+  if u !~ '^[a-z0-9_]{3,20}$' then perform wl.err('bad_username'); end if;
+  perform wl.check_password(p_password);
+  n := wl.check_nickname(p_nickname);
+  if exists (select 1 from wl.users where username = u) then perform wl.err('username_taken'); end if;
+  insert into wl.users (username, nickname, pw_hash, recovery_hash)
+  values (u, n, wl.hash(p_password), wl.hash(wl.norm_recovery(rc)))
+  returning id into uid;
+  return jsonb_build_object('token', wl.new_session(uid), 'recovery', rc, 'user', wl.user_json(uid));
+end $$;
+
+/** 틀리면 오류 대신 {error}를 돌려줌 (실패 횟수를 남겨야 해서) */
+create or replace function public.wl_login(p_username text, p_password text) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  r wl.users;
+begin
+  select * into r from wl.users where username = lower(btrim(coalesce(p_username, '')));
+  if r.id is null then return jsonb_build_object('error', 'bad_login'); end if;
+  if r.locked_until > now() then return jsonb_build_object('error', 'locked'); end if;
+  if not wl.ok(coalesce(p_password, ''), r.pw_hash) then
+    update wl.users
+    set fails = case when fails >= 4 then 0 else fails + 1 end,
+        locked_until = case when fails >= 4 then now() + interval '10 minutes' else locked_until end
+    where id = r.id;
+    return jsonb_build_object('error', 'bad_login');
+  end if;
+  update wl.users set fails = 0, locked_until = null where id = r.id;
+  return jsonb_build_object('token', wl.new_session(r.id), 'user', wl.user_json(r.id));
+end $$;
+
+/** 복구 코드로 새 비밀번호. 쓴 복구 코드는 버리고 새 코드를 줌. 다른 기기 로그인은 모두 끊음 */
+create or replace function public.wl_recover(p_username text, p_code text, p_password text) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  r wl.users;
+  rc text;
+begin
+  select * into r from wl.users where username = lower(btrim(coalesce(p_username, '')));
+  if r.id is null then return jsonb_build_object('error', 'bad_recovery'); end if;
+  if r.locked_until > now() then return jsonb_build_object('error', 'locked'); end if;
+  if not wl.ok(wl.norm_recovery(p_code), r.recovery_hash) then
+    update wl.users
+    set fails = case when fails >= 4 then 0 else fails + 1 end,
+        locked_until = case when fails >= 4 then now() + interval '10 minutes' else locked_until end
+    where id = r.id;
+    return jsonb_build_object('error', 'bad_recovery');
+  end if;
+  if p_password is null or length(p_password) < 6 or length(p_password) > 72 then
+    return jsonb_build_object('error', 'bad_password');
+  end if;
+  rc := wl.new_recovery();
+  update wl.users
+  set pw_hash = wl.hash(p_password), recovery_hash = wl.hash(wl.norm_recovery(rc)), fails = 0, locked_until = null
+  where id = r.id;
+  delete from wl.sessions where user_id = r.id;
+  return jsonb_build_object('token', wl.new_session(r.id), 'recovery', rc, 'user', wl.user_json(r.id));
+end $$;
+
+create or replace function public.wl_me(p_token text) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+begin
+  return wl.user_json(wl.auth(p_token));
+end $$;
+
+create or replace function public.wl_logout(p_token text) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+begin
+  delete from wl.sessions where token_hash = wl.sha(coalesce(p_token, ''));
+  return '{}'::jsonb;
+end $$;
+
+create or replace function public.wl_set_nickname(p_token text, p_nickname text) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  uid uuid := wl.auth(p_token);
+begin
+  update wl.users set nickname = wl.check_nickname(p_nickname) where id = uid;
+  return wl.user_json(uid);
+end $$;
+
+create or replace function public.wl_change_password(p_token text, p_old text, p_new text) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  uid uuid := wl.auth(p_token);
+begin
+  if not wl.ok(coalesce(p_old, ''), (select pw_hash from wl.users where id = uid)) then
+    return jsonb_build_object('error', 'bad_login');
+  end if;
+  perform wl.check_password(p_new);
+  update wl.users set pw_hash = wl.hash(p_new) where id = uid;
+  -- 이 기기만 남기고 다른 기기 로그인은 끊음
+  delete from wl.sessions where user_id = uid and token_hash <> wl.sha(p_token);
+  return '{}'::jsonb;
+end $$;
+
+/** 로그인한 상태에서 복구 코드 새로 받기 (예전 코드는 못 씀) */
+create or replace function public.wl_new_recovery(p_token text, p_password text) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  uid uuid := wl.auth(p_token);
+  rc text := wl.new_recovery();
+begin
+  if not wl.ok(coalesce(p_password, ''), (select pw_hash from wl.users where id = uid)) then
+    return jsonb_build_object('error', 'bad_login');
+  end if;
+  update wl.users set recovery_hash = wl.hash(wl.norm_recovery(rc)) where id = uid;
+  return jsonb_build_object('recovery', rc);
+end $$;
+
+/** 계정과 서버에 올린 것 모두 지움 (폰의 운동 기록은 그대로) */
+create or replace function public.wl_delete_account(p_token text, p_password text) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  uid uuid := wl.auth(p_token);
+begin
+  if not wl.ok(coalesce(p_password, ''), (select pw_hash from wl.users where id = uid)) then
+    return jsonb_build_object('error', 'bad_login');
+  end if;
+  delete from wl.users where id = uid;
+  return '{}'::jsonb;
+end $$;
+
+-- ── 친구 ────────────────────────────────────────────────────
+
+/** 아이디로 찾기 (정확히 같은 아이디만). relation: self / friend / outgoing / incoming / none */
+create or replace function public.wl_find(p_token text, p_username text) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+  them uuid;
+begin
+  select id into them from wl.users where username = lower(btrim(coalesce(p_username, '')));
+  if them is null then return null; end if;
+  return wl.user_json(them) || jsonb_build_object('relation',
+    case
+      when them = me then 'self'
+      when wl.is_friend(me, them) then 'friend'
+      when exists (select 1 from wl.requests where from_id = me and to_id = them) then 'outgoing'
+      when exists (select 1 from wl.requests where from_id = them and to_id = me) then 'incoming'
+      else 'none'
+    end);
+end $$;
+
+create or replace function wl.befriend(a uuid, b uuid) returns void
+language plpgsql as $$
+begin
+  if (select count(*) from wl.friends where user_id = a) >= 300 or (select count(*) from wl.friends where user_id = b) >= 300 then
+    perform wl.err('too_many_friends');
+  end if;
+  insert into wl.friends (user_id, friend_id) values (a, b), (b, a) on conflict do nothing;
+  delete from wl.requests where (from_id = a and to_id = b) or (from_id = b and to_id = a);
+end $$;
+
+/** 친구 요청. 상대가 이미 나에게 요청했으면 바로 친구 */
+create or replace function public.wl_request(p_token text, p_user uuid) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+begin
+  if p_user = me or not exists (select 1 from wl.users where id = p_user) then perform wl.err('no_user'); end if;
+  if wl.is_friend(me, p_user) then return jsonb_build_object('relation', 'friend'); end if;
+  if exists (select 1 from wl.requests where from_id = p_user and to_id = me) then
+    perform wl.befriend(me, p_user);
+    return jsonb_build_object('relation', 'friend');
+  end if;
+  if (select count(*) from wl.requests where from_id = me) >= 50 then perform wl.err('too_many_requests'); end if;
+  insert into wl.requests (from_id, to_id) values (me, p_user) on conflict do nothing;
+  return jsonb_build_object('relation', 'outgoing');
+end $$;
+
+/** 받은 요청 수락/거절 */
+create or replace function public.wl_answer(p_token text, p_user uuid, p_accept boolean) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+begin
+  if not exists (select 1 from wl.requests where from_id = p_user and to_id = me) then
+    return jsonb_build_object('relation', case when wl.is_friend(me, p_user) then 'friend' else 'none' end);
+  end if;
+  if p_accept then
+    perform wl.befriend(me, p_user);
+    return jsonb_build_object('relation', 'friend');
+  end if;
+  delete from wl.requests where from_id = p_user and to_id = me;
+  return jsonb_build_object('relation', 'none');
+end $$;
+
+/** 친구 끊기 · 보낸 요청 취소 */
+create or replace function public.wl_unfriend(p_token text, p_user uuid) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+begin
+  delete from wl.friends where (user_id = me and friend_id = p_user) or (user_id = p_user and friend_id = me);
+  delete from wl.requests where (from_id = me and to_id = p_user) or (from_id = p_user and to_id = me);
+  return jsonb_build_object('relation', 'none');
+end $$;
+
+/** 친구 목록 + 받은/보낸 요청 */
+create or replace function public.wl_friends(p_token text) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+begin
+  return jsonb_build_object(
+    'me', wl.user_json(me),
+    'friends', coalesce((
+      select jsonb_agg(wl.user_json(f.friend_id) || jsonb_build_object(
+               'since', f.created_at,
+               'last_at', (select max(p.at) from wl.posts p where p.user_id = f.friend_id))
+             order by u.nickname)
+      from wl.friends f join wl.users u on u.id = f.friend_id
+      where f.user_id = me), '[]'::jsonb),
+    'incoming', coalesce((
+      select jsonb_agg(wl.user_json(r.from_id) || jsonb_build_object('at', r.created_at) order by r.created_at desc)
+      from wl.requests r where r.to_id = me), '[]'::jsonb),
+    'outgoing', coalesce((
+      select jsonb_agg(wl.user_json(r.to_id) || jsonb_build_object('at', r.created_at) order by r.created_at desc)
+      from wl.requests r where r.from_id = me), '[]'::jsonb)
+  );
+end $$;
+
+-- ── 공유한 운동 · 루틴 ───────────────────────────────────────
+
+/**
+ * 내 운동 요약 올리기/지우기.
+ * p_put: [{id, at(ms), data}], p_del: 지울 운동 id 목록. 40일 지난 내 운동은 서버에서 정리.
+ */
+create or replace function public.wl_sync_posts(p_token text, p_put jsonb, p_del text[]) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+  x jsonb;
+begin
+  if p_del is not null and array_length(p_del, 1) > 0 then
+    delete from wl.posts where user_id = me and workout_id = any (p_del);
+  end if;
+  if jsonb_typeof(p_put) = 'array' then
+    if jsonb_array_length(p_put) > 100 then perform wl.err('too_big'); end if;
+    for x in select * from jsonb_array_elements(p_put) loop
+      if length(x::text) > 30000 then perform wl.err('too_big'); end if;
+      insert into wl.posts (user_id, workout_id, at, data, updated_at)
+      values (me, x ->> 'id', to_timestamp((x ->> 'at')::double precision / 1000), x -> 'data', now())
+      on conflict (user_id, workout_id) do update set at = excluded.at, data = excluded.data, updated_at = now();
+    end loop;
+  end if;
+  delete from wl.posts where user_id = me and at < now() - interval '40 days';
+  return jsonb_build_object('count', (select count(*) from wl.posts where user_id = me));
+end $$;
+
+/** 공유한 루틴 통째로 바꾸기. p_items: [{id, data}] (순서대로). 목록에 없는 루틴은 서버에서 지움 */
+create or replace function public.wl_sync_routines(p_token text, p_items jsonb) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+  x jsonb;
+  i int := 0;
+begin
+  if jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) > 100 then perform wl.err('too_big'); end if;
+  delete from wl.routines
+  where user_id = me and routine_id not in (select e ->> 'id' from jsonb_array_elements(p_items) e);
+  for x in select * from jsonb_array_elements(p_items) loop
+    if length(x::text) > 30000 then perform wl.err('too_big'); end if;
+    insert into wl.routines (user_id, routine_id, pos, data, updated_at)
+    values (me, x ->> 'id', i, x -> 'data', now())
+    on conflict (user_id, routine_id) do update set pos = excluded.pos, data = excluded.data, updated_at = now();
+    i := i + 1;
+  end loop;
+  return jsonb_build_object('count', i);
+end $$;
+
+create or replace function wl.post_json(p wl.posts) returns jsonb
+language sql stable as $$
+  select jsonb_build_object(
+    'user', wl.user_json(p.user_id),
+    'id', p.workout_id,
+    'at', (extract(epoch from p.at) * 1000)::bigint,
+    'data', p.data)
+$$;
+
+/** 친구들(과 나)의 최근 30일 운동. p_before(ms) 이전 것을 p_limit개 */
+create or replace function public.wl_feed(p_token text, p_before bigint, p_limit int) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+begin
+  return coalesce((
+    select jsonb_agg(wl.post_json(p) order by p.at desc)
+    from (
+      select * from wl.posts p
+      where (p.user_id = me or p.user_id in (select friend_id from wl.friends where user_id = me))
+        and p.at > now() - interval '30 days'
+        and (p_before is null or p.at < to_timestamp(p_before::double precision / 1000))
+      order by p.at desc
+      limit least(greatest(coalesce(p_limit, 30), 1), 60)
+    ) p), '[]'::jsonb);
+end $$;
+
+/** 친구 한 명: 최근 운동과 공유한 루틴 (친구이거나 나일 때만) */
+create or replace function public.wl_profile(p_token text, p_user uuid) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+begin
+  if p_user <> me and not wl.is_friend(me, p_user) then perform wl.err('not_friend'); end if;
+  return jsonb_build_object(
+    'user', wl.user_json(p_user),
+    'posts', coalesce((
+      select jsonb_agg(wl.post_json(p) order by p.at desc)
+      from (select * from wl.posts where user_id = p_user and at > now() - interval '30 days' order by at desc limit 30) p
+    ), '[]'::jsonb),
+    'routines', coalesce((
+      select jsonb_agg(jsonb_build_object('id', r.routine_id, 'data', r.data, 'updated_at', (extract(epoch from r.updated_at) * 1000)::bigint) order by r.pos)
+      from wl.routines r where r.user_id = p_user
+    ), '[]'::jsonb)
+  );
+end $$;
+
+-- 내부 도우미는 앱에서 못 부르게
+revoke all on all functions in schema wl from public;
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    execute 'revoke all on all functions in schema wl from anon, authenticated';
+  end if;
+end $$;

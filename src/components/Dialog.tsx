@@ -19,7 +19,7 @@ interface Base {
 }
 type Req =
   | (Base & { kind: 'confirm'; cancel: string; danger?: boolean; resolve: (v: boolean) => void })
-  | (Base & { kind: 'prompt'; value: string; placeholder?: string; allowEmpty?: boolean; decimal?: boolean; resolve: (v: string | null) => void })
+  | (Base & { kind: 'prompt'; value: string; placeholder?: string; allowEmpty?: boolean; decimal?: boolean; secret?: boolean; resolve: (v: string | null) => void })
   | (Base & { kind: 'alert'; resolve: () => void });
 
 const useDialogs = create<{ queue: Req[] }>(() => ({ queue: [] }));
@@ -47,6 +47,8 @@ export function askText(o: {
   allowEmpty?: boolean;
   /** 숫자 키패드 */
   decimal?: boolean;
+  /** 비밀번호 (가려서 입력, 앞뒤 공백 그대로) */
+  secret?: boolean;
 }): Promise<string | null> {
   return new Promise((resolve) =>
     push({
@@ -57,6 +59,7 @@ export function askText(o: {
       placeholder: o.placeholder,
       allowEmpty: o.allowEmpty,
       decimal: o.decimal,
+      secret: o.secret,
       ok: o.ok ?? '확인',
       resolve,
     }),
@@ -80,7 +83,7 @@ function DialogView({ req }: { req: Req }) {
   const close = (ok: boolean) => {
     useDialogs.setState((s) => ({ queue: s.queue.filter((r) => r.id !== req.id) }));
     if (req.kind === 'confirm') req.resolve(ok);
-    else if (req.kind === 'prompt') req.resolve(ok && (text.trim() || req.allowEmpty) ? text.trim() : null);
+    else if (req.kind === 'prompt') req.resolve(ok && (text.trim() || req.allowEmpty) ? (req.secret ? text : text.trim()) : null);
     else req.resolve();
   };
 
@@ -113,7 +116,7 @@ function DialogView({ req }: { req: Req }) {
         <h2 id="dialog-title">{req.title}</h2>
         {req.message && <p>{req.message}</p>}
         {req.kind === 'prompt' && (
-          <input value={text} onChange={(e) => setText(e.target.value)} placeholder={req.placeholder} autoFocus enterKeyHint="done" inputMode={req.decimal ? 'decimal' : undefined} />
+          <input value={text} onChange={(e) => setText(e.target.value)} placeholder={req.placeholder} autoFocus enterKeyHint="done" inputMode={req.decimal ? 'decimal' : undefined} type={req.secret ? 'password' : undefined} autoComplete={req.secret ? 'current-password' : undefined} />
         )}
         <div className="dialog-actions">
           {req.kind !== 'alert' && (

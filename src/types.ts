@@ -185,6 +185,8 @@ export interface Workout {
   review?: WorkoutReview;
   /** 진행 중인 프로그램의 오늘 차례로 한 운동 (계획대로 완료) */
   programSlot?: { programId: string; idx: number };
+  /** 친구에게 공유할지 (없으면 설정의 기본값) */
+  share?: boolean;
 }
 
 /** 1–5 점. 없으면 체크 안 함 */
@@ -231,6 +233,8 @@ export interface Routine {
   lastUsedAt?: number;
   /** 프로그램 안에서 바로 만든 하루 운동. 루틴 목록에는 안 보이고, 쓰는 프로그램이 없어지면 함께 지워짐 */
   programOnly?: boolean;
+  /** 친구에게 공유 (없으면 비공개) */
+  shared?: boolean;
 }
 
 /** 순환 프로그램: 날짜 칸마다 루틴 하나 또는 휴식(null). 칸 수 = 사이클 일수 (7이면 주간) */
@@ -314,6 +318,8 @@ export interface Settings {
   program?: ProgramProgress | null;
   /** 주 시작 요일: 1 = 월요일, 0 = 일요일 */
   weekStart: 0 | 1;
+  /** 친구에게 내 운동 공유 기본값 (없으면 켬). 운동마다 따로 바꿀 수 있음 */
+  shareWorkouts?: boolean;
 }
 
 export interface RestTimer {

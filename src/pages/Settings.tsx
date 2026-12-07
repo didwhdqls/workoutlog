@@ -8,6 +8,9 @@ import { DEFAULT_SOUND, previewChime, SOUND_STYLE_LABEL, SOUND_VOLUME_LABEL, TIC
 import { saveBackupNative } from '../lib/native';
 import { fmtRest } from '../lib/util';
 import { exportData, useStore, type DataState } from '../store';
+import { errorText, socialReady } from '../lib/socialApi';
+import { call, signOutLocal, useSocial } from '../social';
+import { RecoverySheet } from './Friends';
 
 function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
@@ -210,6 +213,8 @@ export function Settings() {
         ))}
       </div>
 
+      {socialReady && <AccountSection />}
+
       <div className="section-title">데이터</div>
       <p className="tiny faint" style={{ margin: '-2px 2px 8px' }}>
         기록은 이 기기의 브라우저에만 저장돼요. 폰을 바꾸거나 브라우저 데이터를 지우기 전에 백업하세요. (운동 {counts.w}개 · 루틴 {counts.r}개)
@@ -321,5 +326,138 @@ export function Settings() {
         />
       )}
     </div>
+  );
+}
+
+/** 친구 기능 계정: 공유 기본값, 닉네임·비밀번호, 복구 코드, 로그아웃·탈퇴 */
+function AccountSection() {
+  const me = useSocial((s) => s.me);
+  const recovery = useSocial((s) => s.recovery);
+  const share = useStore((s) => s.settings.shareWorkouts ?? true);
+  const update = useStore((s) => s.updateSettings);
+  const navigate = useNavigate();
+
+  const run = async (fn: () => Promise<void>) => {
+    try {
+      await fn();
+    } catch (e) {
+      await notify('처리하지 못했어요', errorText(e));
+    }
+  };
+  const password = (title: string, message?: string) => askText({ title, message, secret: true, placeholder: '비밀번호' });
+
+  if (!me)
+    return (
+      <>
+        <div className="section-title">친구 · 계정</div>
+        <div className="list">
+          <button className="list-item" onClick={() => navigate('/friends')}>
+            <span className="grow">로그인 / 가입하기</span>
+            <Icon name="chevron" size={18} />
+          </button>
+        </div>
+      </>
+    );
+
+  return (
+    <>
+      <div className="section-title">친구 · 계정</div>
+      <p className="tiny faint" style={{ margin: '-2px 2px 8px' }}>
+        공유를 켜면 운동을 마칠 때 운동 이름·종목·세트 요약이 친구에게 보여요 (최근 30일). 메모·컨디션은 보이지 않아요. 운동마다 기록 화면에서
+        따로 바꿀 수 있고, 루틴은 루틴 편집 화면에서 공유할지 정해요.
+      </p>
+      <div className="list">
+        <Toggle label="내 운동을 친구에게 공유 (기본값)" on={share} onChange={(v) => update({ shareWorkouts: v })} />
+        <div className="list-item">
+          <span className="grow">아이디</span>
+          <span className="muted">@{me.username}</span>
+        </div>
+        <button
+          className="list-item"
+          onClick={() =>
+            run(async () => {
+              const n = await askText({ title: '닉네임', value: me.nickname, placeholder: '친구에게 보이는 이름' });
+              if (!n || n === me.nickname) return;
+              const u = await call<typeof me>('wl_set_nickname', { p_nickname: n });
+              useSocial.setState({ me: u });
+            })
+          }
+        >
+          <span className="grow">닉네임</span>
+          <span className="muted">{me.nickname}</span>
+          <Icon name="chevron" size={18} />
+        </button>
+        <button
+          className="list-item"
+          onClick={() =>
+            run(async () => {
+              const old = await password('지금 비밀번호');
+              if (old == null) return;
+              const next = await askText({ title: '새 비밀번호', message: '6자 이상', secret: true });
+              if (next == null) return;
+              const again = await askText({ title: '새 비밀번호 확인', secret: true });
+              if (again == null) return;
+              if (next !== again) return notify('새 비밀번호가 서로 달라요');
+              await call('wl_change_password', { p_old: old, p_new: next });
+              await notify('비밀번호를 바꿨어요', '다른 기기에서는 다시 로그인해야 해요.');
+            })
+          }
+        >
+          <span className="grow">비밀번호 바꾸기</span>
+          <Icon name="chevron" size={18} />
+        </button>
+        <button
+          className="list-item"
+          onClick={() =>
+            run(async () => {
+              const pw = await password('복구 코드 새로 받기', '새 코드를 받으면 예전 코드는 쓸 수 없어요. 비밀번호를 입력해 주세요.');
+              if (pw == null) return;
+              const r = await call<{ recovery: string }>('wl_new_recovery', { p_password: pw });
+              useSocial.setState({ recovery: r.recovery });
+            })
+          }
+        >
+          <span className="grow">복구 코드 새로 받기</span>
+          <Icon name="chevron" size={18} />
+        </button>
+        <button
+          className="list-item"
+          onClick={() =>
+            run(async () => {
+              if (!(await ask({ title: '로그아웃할까요?', message: '운동 기록은 이 폰에 그대로 남아요. 로그아웃하면 친구 탭과 공유가 멈춰요.', ok: '로그아웃' }))) return;
+              await call('wl_logout').catch(() => undefined);
+              signOutLocal();
+            })
+          }
+        >
+          <span className="grow">로그아웃</span>
+        </button>
+        <button
+          className="list-item"
+          style={{ color: 'var(--danger)' }}
+          onClick={() =>
+            run(async () => {
+              if (
+                !(await ask({
+                  title: '계정을 삭제할까요?',
+                  message: '친구 목록과 서버에 올린 운동·루틴이 모두 지워져요. 이 폰의 운동 기록은 그대로 남아요. 되돌릴 수 없어요.',
+                  ok: '다음',
+                  danger: true,
+                }))
+              )
+                return;
+              const pw = await password('비밀번호 확인', '계정을 지우려면 비밀번호를 입력해 주세요.');
+              if (pw == null) return;
+              await call('wl_delete_account', { p_password: pw });
+              signOutLocal();
+              await notify('계정을 삭제했어요');
+            })
+          }
+        >
+          <span className="grow">계정 삭제</span>
+        </button>
+      </div>
+      {recovery && <RecoverySheet code={recovery} />}
+    </>
   );
 }

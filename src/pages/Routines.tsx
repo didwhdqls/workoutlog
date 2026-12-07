@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { socialReady } from '../lib/socialApi';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ask } from '../components/Dialog';
 import { ExercisePicker } from '../components/ExercisePicker';
@@ -49,6 +50,11 @@ export function Routines() {
             <Link to={`/routines/${r.id}`} className="grow">
               <div style={{ fontWeight: 700, fontSize: 16 }} className="ellipsis">
                 {r.name}
+                {socialReady && r.shared && (
+                  <span className="tag" style={{ marginLeft: 6, verticalAlign: 2 }}>
+                    공유
+                  </span>
+                )}
               </div>
               <div className="tiny muted ellipsis" style={{ marginTop: 2 }}>
                 <RoutineLine r={r} />
@@ -159,6 +165,27 @@ export function RoutineEdit() {
         style={{ fontSize: 18, fontWeight: 700, background: 'var(--surface)', marginBottom: 14 }}
         autoFocus={isNew}
       />
+
+      {socialReady && !draft.programOnly && (
+        <button
+          className="card row"
+          style={{ width: '100%', gap: 10, textAlign: 'left', padding: '10px 14px', marginTop: -4 }}
+          role="switch"
+          aria-checked={!!draft.shared}
+          onClick={() => update((r) => ({ ...r, shared: r.shared ? undefined : true }))}
+        >
+          <Icon name="users" size={18} />
+          <span className="grow">
+            <span className="small" style={{ fontWeight: 600 }}>
+              {draft.shared ? '친구에게 공유' : '비공개'}
+            </span>
+            <span className="tiny faint" style={{ display: 'block' }}>
+              {draft.shared ? '친구가 내 프로필에서 이 루틴을 볼 수 있어요' : '나만 보는 루틴이에요'}
+            </span>
+          </span>
+          <span className={'switch' + (draft.shared ? ' on' : '')} aria-hidden="true" />
+        </button>
+      )}
 
       {draft.programOnly && (
         <div className="row tiny muted" style={{ margin: '-6px 2px 12px', gap: 8 }}>

@@ -115,6 +115,10 @@ interface Actions {
   deleteWorkout: (id: string) => void;
   /** 운동 후 돌아보기·메모 저장 (기록 화면에서 바로) */
   setWorkoutReview: (id: string, review: WorkoutReview | undefined, note?: string) => void;
+  /** 이 운동을 친구에게 공유할지 (undefined = 기본값 따름) */
+  setWorkoutShare: (id: string, share: boolean | undefined) => void;
+  /** 루틴을 친구에게 공유할지 */
+  setRoutineShared: (id: string, shared: boolean) => void;
   /** 완료한 기록 고치기 (같은 id를 통째로 교체) */
   updateWorkout: (w: Workout) => void;
   // 휴식 타이머
@@ -621,6 +625,20 @@ export const useStore = create<Store>()(
           set((s) => {
             s.active = null;
             s.rest = null;
+          }),
+        setWorkoutShare: (id, share) =>
+          set((s) => {
+            const w = s.workouts.find((x) => x.id === id);
+            if (!w) return;
+            if (share === undefined) delete w.share;
+            else w.share = share;
+          }),
+        setRoutineShared: (id, shared) =>
+          set((s) => {
+            const r = s.routines.find((x) => x.id === id);
+            if (!r) return;
+            if (shared) r.shared = true;
+            else delete r.shared;
           }),
         setWorkoutReview: (id, review, note) =>
           set((s) => {

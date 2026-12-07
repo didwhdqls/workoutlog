@@ -7,12 +7,15 @@ import { unlockAudio } from './lib/sound';
 import { ActiveTime, ActiveWorkout } from './pages/ActiveWorkout';
 import { ExerciseDetail, Library, VariantDetail } from './pages/Exercises';
 import { History, WorkoutDetail } from './pages/History';
+import { Friends, FriendProfile } from './pages/Friends';
 import { Home } from './pages/Home';
 import { ProgramEdit, Programs } from './pages/Programs';
 import { RoutineEdit, Routines } from './pages/Routines';
 import { Settings } from './pages/Settings';
 import { Stats } from './pages/Stats';
 import { WorkoutEdit } from './pages/WorkoutEdit';
+import { socialReady } from './lib/socialApi';
+import { startSocialSync } from './social';
 import { useStore } from './store';
 
 const TABS: { to: string; label: string; icon: IconName }[] = [
@@ -21,6 +24,7 @@ const TABS: { to: string; label: string; icon: IconName }[] = [
   { to: '/exercises', label: '운동', icon: 'dumbbell' },
   { to: '/history', label: '기록', icon: 'calendar' },
   { to: '/stats', label: '통계', icon: 'chart' },
+  ...(socialReady ? [{ to: '/friends', label: '친구', icon: 'users' as const }] : []),
 ];
 
 function Shell() {
@@ -33,6 +37,9 @@ function Shell() {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [location.pathname]);
+
+  // 친구에게 공유하는 운동·루틴을 서버와 맞춤 (로그인했을 때만)
+  useEffect(() => startSocialSync(), []);
 
   // 앱 어디든 탭하면 알림음 오디오를 깨워 둠 (폰이 잠시 쉬게 한 오디오도 다시 살림)
   useEffect(() => {
@@ -57,6 +64,8 @@ function Shell() {
         <Route path="/history/:id/edit" element={<WorkoutEdit />} />
         <Route path="/stats" element={<Stats />} />
         <Route path="/settings" element={<Settings />} />
+        <Route path="/friends" element={<Friends />} />
+        <Route path="/friends/:uid" element={<FriendProfile />} />
         <Route path="*" element={<Home />} />
       </Routes>
 
@@ -87,7 +96,7 @@ function Shell() {
                 to={t.to}
                 end={t.to === '/'}
                 // 프로그램 화면도 '루틴' 탭 안에 있음
-                className={({ isActive }) => (isActive || (t.to === '/routines' && location.pathname.startsWith('/programs')) ? 'active' : '')}
+                className={({ isActive }) => (isActive || (t.to === '/routines' && location.pathname.startsWith('/programs')) || (t.to === '/friends' && location.pathname.startsWith('/friends/')) ? 'active' : '')}
               >
                 <Icon name={t.icon} size={23} />
                 {t.label}

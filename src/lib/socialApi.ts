@@ -1,0 +1,138 @@
+/**
+ * 친구 기능 서버(Supabase) 호출. 서버 쪽은 supabase/schema.sql.
+ * 앱은 public.wl_* 함수만 부르고, 로그인은 함수에 토큰을 넘겨서 확인합니다.
+ */
+
+/** Supabase 프로젝트 주소와 공개 키 (anon / publishable). 공개해도 되는 값 */
+const DEFAULT_URL = '';
+const DEFAULT_KEY = '';
+
+const URL_ = ((import.meta.env.VITE_SOCIAL_URL as string | undefined) || DEFAULT_URL).replace(/\/+$/, '');
+const KEY = (import.meta.env.VITE_SOCIAL_KEY as string | undefined) || DEFAULT_KEY;
+
+/** 서버가 연결돼 있는지 (없으면 친구 탭에 '준비 중') */
+export const socialReady = !!URL_ && !!KEY;
+
+export class SocialError extends Error {
+  constructor(public code: string) {
+    super(code);
+  }
+}
+
+export async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
+  if (!socialReady) throw new SocialError('not_ready');
+  const headers: Record<string, string> = { apikey: KEY, 'Content-Type': 'application/json' };
+  // 예전 anon 키(JWT)는 Authorization에도 넣어야 함. 새 publishable 키는 apikey만
+  if (KEY.startsWith('eyJ')) headers.Authorization = `Bearer ${KEY}`;
+  let res: Response;
+  try {
+    res = await fetch(`${URL_}/rest/v1/rpc/${fn}`, { method: 'POST', headers, body: JSON.stringify(args) });
+  } catch {
+    throw new SocialError('network');
+  }
+  let body: unknown = null;
+  try {
+    body = await res.json();
+  } catch {
+    /* 빈 응답 */
+  }
+  if (!res.ok) {
+    const msg = (body as { message?: string } | null)?.message;
+    throw new SocialError(msg && /^[a-z_]+$/.test(msg) ? msg : 'server');
+  }
+  const err = (body as { error?: string } | null)?.error;
+  if (typeof err === 'string') throw new SocialError(err);
+  return body as T;
+}
+
+const ERROR_TEXT: Record<string, string> = {
+  network: '인터넷에 연결되지 않았어요.',
+  server: '서버에 문제가 있어요. 잠시 뒤에 다시 시도해 주세요.',
+  not_ready: '친구 기능 서버가 아직 준비되지 않았어요.',
+  auth: '로그인이 만료됐어요. 다시 로그인해 주세요.',
+  bad_username: '아이디는 영문 소문자·숫자·밑줄(_)로 3~20자예요.',
+  bad_password: '비밀번호는 6자 이상이에요.',
+  bad_nickname: '닉네임은 1~20자예요.',
+  username_taken: '이미 있는 아이디예요.',
+  bad_login: '아이디나 비밀번호가 맞지 않아요.',
+  locked: '여러 번 틀려서 10분 동안 잠겼어요. 잠시 뒤에 다시 시도해 주세요.',
+  bad_recovery: '아이디나 복구 코드가 맞지 않아요.',
+  no_user: '사용자를 찾지 못했어요.',
+  not_friend: '친구만 볼 수 있어요.',
+  too_many_friends: '친구는 300명까지예요.',
+  too_many_requests: '보낸 친구 요청이 너무 많아요. 수락을 기다리는 요청을 정리해 주세요.',
+  too_big: '올릴 내용이 너무 커요.',
+};
+
+/** 오류(또는 오류 코드) → 안내 문구 */
+export const errorText = (e: unknown) =>
+  ERROR_TEXT[e instanceof SocialError ? e.code : typeof e === 'string' ? e : 'network'] ?? '문제가 생겼어요. 다시 시도해 주세요.';
+
+// ─── 서버 응답 모양 ──────────────────────────────────────────
+export interface SUser {
+  id: string;
+  username: string;
+  nickname: string;
+}
+export type Relation = 'self' | 'friend' | 'outgoing' | 'incoming' | 'none';
+
+export interface FriendsInfo {
+  me: SUser;
+  friends: (SUser & { since: string; last_at: string | null })[];
+  incoming: (SUser & { at: string })[];
+  outgoing: (SUser & { at: string })[];
+}
+
+export interface PostExercise {
+  /** 운동 이름 */
+  n: string;
+  /** 기구 이름 */
+  v?: string;
+  /** 완료 세트 수 (워밍업 제외) */
+  s: number;
+  /** 탑 세트 (예: "80kg × 8") */
+  top?: string;
+}
+
+/** 친구에게 보여 줄 운동 요약 (이름은 내 앱에서 미리 풀어서 보냄) */
+export interface PostData {
+  v: 1;
+  name: string;
+  start: number;
+  end: number;
+  /** 볼륨 kg */
+  vol: number;
+  sets: number;
+  ex: PostExercise[];
+  /** 진행 중인 프로그램 차례대로 한 운동이면 프로그램 이름 */
+  plan?: string;
+  /** 이 운동으로 프로그램 사이클을 마침 */
+  cycle?: { done: number; total: number; complete: boolean };
+  /** 신기록 개수 */
+  prs?: number;
+}
+
+export interface Post {
+  user: SUser;
+  id: string;
+  at: number;
+  data: PostData;
+}
+
+export interface RoutineData {
+  v: 1;
+  name: string;
+  ex: { n: string; v?: string; s: number; d?: string }[];
+}
+
+export interface Profile {
+  user: SUser;
+  posts: Post[];
+  routines: { id: string; data: RoutineData; updated_at: number }[];
+}
+
+export interface AuthResult {
+  token: string;
+  user: SUser;
+  recovery?: string;
+}

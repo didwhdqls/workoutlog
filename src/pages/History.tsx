@@ -1,4 +1,7 @@
 import { Confetti } from '../components/Confetti';
+import { socialReady } from '../lib/socialApi';
+import { workoutShared } from '../lib/socialData';
+import { useSocial } from '../social';
 import { vsLastCycle } from '../lib/overload';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -283,6 +286,7 @@ export function WorkoutDetail() {
         </div>
       )}
       {justDone && <ReviewCard w={w} highlight />}
+      <ShareRow w={w} />
 
       <div className="small muted" style={{ marginBottom: 10 }}>
         {fmtDate(w.startedAt, true)} · {fmtTime(w.startedAt)}–{w.endedAt ? fmtTime(w.endedAt) : ''}
@@ -428,5 +432,35 @@ export function WorkoutDetail() {
         </button>
       </div>
     </div>
+  );
+}
+
+/** 로그인했을 때: 이 운동을 친구에게 공유할지 */
+function ShareRow({ w }: { w: Workout }) {
+  const me = useSocial((s) => s.me);
+  const settings = useStore((s) => s.settings);
+  const setShare = useStore((s) => s.setWorkoutShare);
+  if (!socialReady || !me) return null;
+  const on = workoutShared(w, settings);
+  const def = settings.shareWorkouts ?? true;
+  return (
+    <button
+      className="card row"
+      style={{ width: '100%', gap: 10, textAlign: 'left', padding: '10px 14px' }}
+      role="switch"
+      aria-checked={on}
+      onClick={() => setShare(w.id, !on === def ? undefined : !on)}
+    >
+      <Icon name="users" size={18} />
+      <span className="grow">
+        <span className="small" style={{ fontWeight: 600 }}>
+          {on ? '친구에게 공유 중' : '친구에게 공유 안 함'}
+        </span>
+        <span className="tiny faint" style={{ display: 'block' }}>
+          {on ? '운동 이름·종목·세트 요약이 보여요' : '이 운동은 나만 봐요'}
+        </span>
+      </span>
+      <span className={'switch' + (on ? ' on' : '')} aria-hidden="true" />
+    </button>
   );
 }
