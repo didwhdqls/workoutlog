@@ -123,6 +123,7 @@ const SEED_SUB: Record<string, SubMuscle> = {
   'incline-dumbbell-curl': 'biceps',
   'hammer-curl': 'biceps',
   'cable-curl': 'biceps',
+  'bayesian-curl': 'biceps',
   'preacher-curl': 'biceps',
   'triceps-pushdown': 'triceps',
   'overhead-triceps': 'triceps',

@@ -89,6 +89,7 @@ export const EXERCISE_ALIASES: Record<string, string[]> = {
   'incline-dumbbell-curl': ['Incline Dumbbell Curl', 'Incline Curl', 'Incline DB Curl', '인클라인 컬', '인클 컬'],
   'hammer-curl': ['Hammer Curl'],
   'cable-curl': ['Cable Curl', 'Cable Bicep Curl'],
+  'bayesian-curl': ['Bayesian Curl', 'Cable Bayesian Curl', 'Bayesian Cable Curl', 'Behind the Body Cable Curl', '베이지안 컬', '베이시안 컬', '케이블 베이시안 컬', '베이지안', '베이시안', '비하인드 케이블 컬'],
   'preacher-curl': ['Preacher Curl', 'Scott Curl', '스캇 컬', '스콧 컬', '프리처', 'EZ바 프리처'],
   'triceps-pushdown': ['Triceps Pushdown', 'Tricep Pushdown', 'Rope Pushdown', 'Pushdown', '푸쉬다운', '케이블 푸시다운'],
   'overhead-triceps': ['Overhead Triceps Extension', 'Overhead Extension', 'French Press', '프렌치 프레스'],

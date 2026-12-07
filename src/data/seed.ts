@@ -540,6 +540,8 @@ const SPEC: ExSpec[] = [
   // v15: 손등이 위로 오게(오버핸드) 잡는 컬. 전완(완요골근)이 주로 쓰임
   { id: 'reverse-curl', name: '리버스 컬', muscle: 'arms', v: [e('barbell'), e('barbell', 'EZ바', '-ez'), e('cable'), e('dumbbell')] },
   { id: 'cable-curl', name: '케이블 컬', muscle: 'arms', v: [e('cable')] },
+  // v26: 케이블을 등지고 팔을 뒤로 뺀 채 하는 컬 (이두 장두를 늘린 상태에서). 보통 한 팔씩이라 무게는 한쪽 기준, 볼륨 ×2
+  { id: 'bayesian-curl', name: '케이블 베이지안 컬', muscle: 'arms', v: [e('cable')] },
   {
     id: 'preacher-curl',
     name: '프리처 컬',
@@ -614,9 +616,10 @@ const SPEC: ExSpec[] = [
  * v22: 원레그 레그 프레스·원레그 스쿼트 프레스 추가
  * v23: 프론트 레이즈 추가
  * v25: 원암 리어 델트 플라이 추가
+ * v26: 케이블 베이지안 컬 추가
  * v24: 세트 종류 '실패 지점까지'·'레스트-포즈'를 표시(tags)로 옮김 (드롭과 함께 붙일 수 있게)
  */
-export const SEED_VERSION = 25;
+export const SEED_VERSION = 26;
 
 /** v21: 스쿼트 기구 → 스쿼트 프레스 운동의 기구 */
 export const SEED_V21_MOVE: Record<string, string> = {

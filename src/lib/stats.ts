@@ -93,6 +93,7 @@ const UNILATERAL = new Set([
   'dumbbell-row',
   'one-arm-lateral-raise',
   'one-arm-rear-delt-fly',
+  'bayesian-curl',
   'one-arm-lat-pulldown',
   'one-arm-high-row',
   'one-arm-seated-row',

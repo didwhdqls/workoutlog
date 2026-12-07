@@ -119,6 +119,7 @@ export const SECONDARY: Record<string, SubMuscle[]> = {
   'hammer-curl': ['forearms'],
   'reverse-curl': ['biceps'],
   'preacher-curl': ['forearms'],
+  'bayesian-curl': ['forearms'],
 };
 
 /** 보조 부위: 사용자가 정한 값 → 기본 운동의 내장 값 */
