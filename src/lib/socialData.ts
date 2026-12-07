@@ -28,11 +28,18 @@ export function postData(w: Workout, c: Ctx): PostData {
       if (!done.length) return null;
       const track = x?.track ?? 'weight';
       const top = topSet(done, track);
+      const all = e.sets.filter((s) => s.done);
       return {
         n: x?.name ?? '운동',
         ...(v ? { v: variantName(v) } : {}),
         s: done.length,
         ...(top ? { top: fmtSet(top, track, v?.unit) } : {}),
+        sets: all.map((s) => ({
+          t: fmtSet(s, track, v?.unit),
+          ...(s.kind === 'warmup' ? { k: 'w' as const } : s.kind === 'drop' ? { k: 'd' as const } : {}),
+          ...(s.tags?.includes('failure') ? { f: 1 as const } : {}),
+          ...(s.tags?.includes('restpause') ? { rp: 1 as const } : {}),
+        })),
       };
     })
     .filter((x): x is NonNullable<typeof x> => !!x);

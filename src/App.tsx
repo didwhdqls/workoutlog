@@ -7,7 +7,7 @@ import { unlockAudio } from './lib/sound';
 import { ActiveTime, ActiveWorkout } from './pages/ActiveWorkout';
 import { ExerciseDetail, Library, VariantDetail } from './pages/Exercises';
 import { History, WorkoutDetail } from './pages/History';
-import { Friends, FriendProfile } from './pages/Friends';
+import { Friends, FriendProfile, PostDetail } from './pages/Friends';
 import { Home } from './pages/Home';
 import { ProgramEdit, Programs } from './pages/Programs';
 import { RoutineEdit, Routines } from './pages/Routines';
@@ -66,6 +66,7 @@ function Shell() {
         <Route path="/settings" element={<Settings />} />
         <Route path="/friends" element={<Friends />} />
         <Route path="/friends/:uid" element={<FriendProfile />} />
+        <Route path="/friends/:uid/w/:wid" element={<PostDetail />} />
         <Route path="*" element={<Home />} />
       </Routes>
 

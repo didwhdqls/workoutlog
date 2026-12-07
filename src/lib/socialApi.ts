@@ -62,6 +62,7 @@ const ERROR_TEXT: Record<string, string> = {
   too_many_friends: '친구는 300명까지예요.',
   too_many_requests: '보낸 친구 요청이 너무 많아요. 수락을 기다리는 요청을 정리해 주세요.',
   too_big: '올릴 내용이 너무 커요.',
+  bad_comment: '댓글은 1~300자예요.',
   bad_image: '이 사진은 쓸 수 없어요. 다른 사진을 골라 주세요.',
   no_post: '친구가 이 운동을 지웠거나 공유를 껐어요.',
 };
@@ -96,6 +97,8 @@ export interface PostExercise {
   s: number;
   /** 탑 세트 (예: "80kg × 8") */
   top?: string;
+  /** 완료한 세트 전부 (자세히 보기). k: w 워밍업 · d 드롭, f: 실패 지점까지, rp: 레스트-포즈 */
+  sets?: { t: string; k?: 'w' | 'd'; f?: 1; rp?: 1 }[];
 }
 
 /** 친구에게 보여 줄 운동 요약 (이름은 내 앱에서 미리 풀어서 보냄) */
@@ -123,6 +126,17 @@ export interface Post {
   data: PostData;
   /** 이모지 반응 (내가 볼 수 있는 사람만) */
   cheers?: { id: string; nickname: string; emoji?: string }[];
+  /** 댓글 수 */
+  comments?: number;
+  /** 자세히 볼 때만: 댓글 */
+  comment_list?: Comment[];
+}
+
+export interface Comment {
+  id: string;
+  user: SUser;
+  body: string;
+  at: number;
 }
 
 /** 가져오기용: 운동·기구 정의 (친구 앱에 없으면 새로 만듦) */
@@ -169,7 +183,10 @@ export interface CheerNote {
   user: SUser;
   workout_id: string;
   name: string;
+  /** cheer: 이모지 반응, comment: 댓글 */
+  kind?: 'cheer' | 'comment';
   emoji?: string;
+  text?: string;
   at: number;
 }
 

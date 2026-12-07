@@ -1647,3 +1647,21 @@ input.body-in {
   color: var(--accent-ink);
   box-shadow: 0 0 0 2px var(--bg);
 }
+
+/* 친구 운동 카드: 눌러서 자세히 */
+.post-tap {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.post-tap:active {
+  opacity: 0.8;
+}
+.comment-box {
+  position: sticky;
+  bottom: calc(var(--tabbar-h) + var(--safe-b) + 8px);
+  margin-top: 8px;
+  padding: 8px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.12);
+}

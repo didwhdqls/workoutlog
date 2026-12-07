@@ -108,6 +108,18 @@ begin
   end if;
 end $$;
 
+/** 댓글: 친구 운동(post)에. 운동이 지워지면 같이 지워짐 */
+create table if not exists wl.comments (
+  id uuid primary key default gen_random_uuid(),
+  post_user uuid not null,
+  workout_id text not null,
+  from_id uuid not null references wl.users (id) on delete cascade,
+  body text not null,
+  at timestamptz not null default now(),
+  foreign key (post_user, workout_id) references wl.posts (user_id, workout_id) on delete cascade
+);
+create index if not exists comments_post on wl.comments (post_user, workout_id, at);
+
 -- ── 내부 도우미 (wl 스키마: 앱에서 직접 못 부름) ──────────────
 
 create or replace function wl.err(code text) returns void
@@ -503,7 +515,15 @@ language sql stable as $$
       from wl.cheers c join wl.users u on u.id = c.from_id
       where c.post_user = p.user_id and c.workout_id = p.workout_id
         and (c.from_id = viewer or c.from_id = p.user_id or wl.is_friend(viewer, c.from_id) or p.user_id = viewer)
-    ), '[]'::jsonb))
+    ), '[]'::jsonb),
+    'comments', (select count(*) from wl.comments m where m.post_user = p.user_id and m.workout_id = p.workout_id))
+$$;
+
+create or replace function wl.comment_list(owner uuid, wid text) returns jsonb
+language sql stable as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'user', wl.user_json(m.from_id), 'body', m.body,
+                                               'at', (extract(epoch from m.at) * 1000)::bigint) order by m.at), '[]'::jsonb)
+  from wl.comments m where m.post_user = owner and m.workout_id = wid
 $$;
 
 /** 친구들(과 나)의 최근 30일 운동. p_before(ms) 이전 것을 p_limit개 */
@@ -626,17 +646,70 @@ begin
 end $$;
 
 /** 내 운동에 받은 응원 (최근 30일, 최신순) */
+/** 내 운동에 받은 반응·댓글 (최근 30일, 최신순). kind: cheer / comment */
 create or replace function public.wl_my_cheers(p_token text) returns jsonb
 language plpgsql security definer set search_path = wl, public as $$
 declare
   me uuid := wl.auth(p_token);
 begin
   return coalesce((
-    select jsonb_agg(jsonb_build_object('user', wl.user_json(c.from_id), 'workout_id', c.workout_id, 'name', p.data ->> 'name', 'emoji', c.emoji,
-                                        'at', (extract(epoch from c.at) * 1000)::bigint) order by c.at desc)
-    from (select * from wl.cheers where post_user = me and at > now() - interval '30 days' order by at desc limit 50) c
-    join wl.posts p on p.user_id = c.post_user and p.workout_id = c.workout_id
+    select jsonb_agg(x.j order by x.at desc)
+    from (
+      select c.at, jsonb_build_object('kind', 'cheer', 'user', wl.user_json(c.from_id), 'workout_id', c.workout_id,
+                                      'name', p.data ->> 'name', 'emoji', c.emoji, 'at', (extract(epoch from c.at) * 1000)::bigint) j
+      from wl.cheers c join wl.posts p on p.user_id = c.post_user and p.workout_id = c.workout_id
+      where c.post_user = me and c.from_id <> me and c.at > now() - interval '30 days'
+      union all
+      select m.at, jsonb_build_object('kind', 'comment', 'user', wl.user_json(m.from_id), 'workout_id', m.workout_id,
+                                      'name', p.data ->> 'name', 'text', left(m.body, 60), 'at', (extract(epoch from m.at) * 1000)::bigint)
+      from wl.comments m join wl.posts p on p.user_id = m.post_user and p.workout_id = m.workout_id
+      where m.post_user = me and m.from_id <> me and m.at > now() - interval '30 days'
+      order by 1 desc
+      limit 50
+    ) x
   ), '[]'::jsonb);
+end $$;
+
+/** 운동 하나 자세히 + 댓글 (친구이거나 나일 때만). 없으면 null */
+create or replace function public.wl_post(p_token text, p_user uuid, p_workout text) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+begin
+  if p_user <> me and not wl.is_friend(me, p_user) then perform wl.err('not_friend'); end if;
+  return (
+    select wl.post_json(p, me) || jsonb_build_object('comment_list', wl.comment_list(p.user_id, p.workout_id))
+    from wl.posts p where p.user_id = p_user and p.workout_id = p_workout
+  );
+end $$;
+
+/** 댓글 달기 (300자까지). 댓글 목록을 돌려줌 */
+create or replace function public.wl_comment(p_token text, p_user uuid, p_workout text, p_body text) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+  b text := btrim(coalesce(p_body, ''));
+begin
+  if p_user <> me and not wl.is_friend(me, p_user) then perform wl.err('not_friend'); end if;
+  if not exists (select 1 from wl.posts where user_id = p_user and workout_id = p_workout) then perform wl.err('no_post'); end if;
+  if length(b) < 1 or length(b) > 300 then perform wl.err('bad_comment'); end if;
+  if (select count(*) from wl.comments where post_user = p_user and workout_id = p_workout and from_id = me) >= 50 then
+    perform wl.err('too_big');
+  end if;
+  insert into wl.comments (post_user, workout_id, from_id, body) values (p_user, p_workout, me, b);
+  return wl.comment_list(p_user, p_workout);
+end $$;
+
+/** 댓글 지우기: 내가 쓴 댓글이거나 내 운동에 달린 댓글 */
+create or replace function public.wl_delete_comment(p_token text, p_id uuid) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+  c wl.comments;
+begin
+  delete from wl.comments where id = p_id and (from_id = me or post_user = me) returning * into c;
+  if c.id is null then return '[]'::jsonb; end if;
+  return wl.comment_list(c.post_user, c.workout_id);
 end $$;
 
 /** 프로필 사진 바꾸기 (null이면 지움). 앱에서 128px JPEG로 줄여서 보냄 */

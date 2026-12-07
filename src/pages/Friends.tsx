@@ -4,7 +4,7 @@ import { ask, notify } from '../components/Dialog';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
 import { dayKey, parseDayKey } from '../lib/calendar';
-import { errorText, rpc, socialReady, type AuthResult, type CheerNote, REACTIONS, type FriendsInfo, type Post, type Profile, type ProgramData, type Relation, type RoutineData, type SUser } from '../lib/socialApi';
+import { errorText, rpc, socialReady, type AuthResult, type CheerNote, type Comment, REACTIONS, type FriendsInfo, type Post, type Profile, type ProgramData, type Relation, type RoutineData, type SUser } from '../lib/socialApi';
 import { planProgramImport, planRoutineImport } from '../lib/socialImport';
 import { imageToAvatar, putAvatar, useAvatarSrc } from '../lib/avatar';
 import { ActionSheet } from '../components/Sheet';
@@ -398,11 +398,11 @@ function FriendsHome() {
 
       {newCheers.length > 0 && (
         <div className="card row" style={{ gap: 10, boxShadow: 'inset 0 0 0 1px var(--accent)' }}>
-          <span style={{ fontSize: 22 }}>{newCheers[0].emoji ?? '👏'}</span>
+          <span style={{ fontSize: 22 }}>{newCheers[0].kind === 'comment' ? '💬' : (newCheers[0].emoji ?? '👏')}</span>
           <div className="grow small" style={{ minWidth: 0 }}>
             {newCheers.slice(0, 3).map((c, i) => (
               <div key={i} className="ellipsis">
-                <b>{c.user.nickname}</b> {c.emoji ?? '👏'} <span className="muted">{c.name}</span>
+                <b>{c.user.nickname}</b> {c.kind === 'comment' ? `💬 ${c.text ?? ''}` : (c.emoji ?? '👏')} <span className="muted">· {c.name}</span>
               </div>
             ))}
             {newCheers.length > 3 && <div className="tiny muted">외 {newCheers.length - 3}개</div>}
@@ -561,73 +561,82 @@ export function Avatar({ u, size = 34 }: { u: SUser; size?: number }) {
 }
 
 function PostCard({ p: p0, mine, hideUser }: { p: Post; mine?: boolean; hideUser?: boolean }) {
-  const [open, setOpen] = useState(false);
   const [p, setP] = useState(p0);
   useEffect(() => setP(p0), [p0]);
+  const navigate = useNavigate();
   const meId = useSocial((s) => s.me?.id);
-  const [busy, setBusy] = useState(false);
   const d = p.data;
-  const cheers = p.cheers ?? [];
   const isMine = mine ?? p.user.id === meId;
-  const emo = (c: { emoji?: string }) => c.emoji ?? '👏';
-  // 이모지별 누른 사람
-  const byEmoji = REACTIONS.map((e) => {
-    const who = cheers.filter((c) => emo(c) === e);
-    return { e, n: who.length, mine: who.some((c) => c.id === meId), names: who.map((c) => (c.id === meId ? '나' : c.nickname)) };
-  });
-  const react = async (e: string, on: boolean) => {
-    if (busy) return;
-    setBusy(true);
-    // 바로 반영하고 서버 결과로 맞춤
-    const optimistic = on ? [...cheers, { id: meId ?? '', nickname: '나', emoji: e }] : cheers.filter((c) => !(c.id === meId && emo(c) === e));
-    setP({ ...p, cheers: optimistic });
-    try {
-      const r = await call<Post | null>('wl_cheer', { p_user: p.user.id, p_workout: p.id, p_emoji: e, p_on: on });
-      if (r) setP(r);
-    } catch (err) {
-      setP(p);
-      await notify('반응을 남기지 못했어요', errorText(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const shown = open ? d.ex : d.ex.slice(0, 4);
+  const go = () => navigate(postPath(p));
+  const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
   return (
     <div className="card">
-      <div className="row" style={{ gap: 8 }}>
-        {!hideUser &&
-          (mine ? (
-            <Avatar u={p.user} />
-          ) : (
-            <Link to={`/friends/${p.user.id}`}>
+      <div
+        className="post-tap"
+        role="link"
+        tabIndex={0}
+        aria-label={`${p.user.nickname} ${d.name} 자세히 보기`}
+        onClick={go}
+        onKeyDown={(e) => e.key === 'Enter' && go()}
+      >
+        <div className="row" style={{ gap: 8 }}>
+          {!hideUser && (
+            <Link to={`/friends/${p.user.id}`} onClick={stop}>
               <Avatar u={p.user} />
             </Link>
-          ))}
-        <div className="grow" style={{ minWidth: 0 }}>
-          {!hideUser && (
-            <div className="tiny muted">
-              {mine ? (
-                <b>나</b>
-              ) : (
-                <Link to={`/friends/${p.user.id}`}>
-                  <b style={{ color: 'var(--text-2)' }}>{p.user.nickname}</b>
-                </Link>
-              )}{' '}
-              · {fmtTime(d.start)}
-            </div>
           )}
-          <div style={{ fontWeight: 700, fontSize: 16 }} className="ellipsis">
-            {d.name}
+          <div className="grow" style={{ minWidth: 0 }}>
+            {!hideUser && (
+              <div className="tiny muted">
+                {isMine ? (
+                  <b>나</b>
+                ) : (
+                  <Link to={`/friends/${p.user.id}`} onClick={stop}>
+                    <b style={{ color: 'var(--text-2)' }}>{p.user.nickname}</b>
+                  </Link>
+                )}{' '}
+                · {fmtTime(d.start)}
+              </div>
+            )}
+            <div style={{ fontWeight: 700, fontSize: 16 }} className="ellipsis">
+              {d.name}
+            </div>
           </div>
+          {d.prs ? (
+            <span className="pr-badge" style={{ fontSize: 12, padding: '2px 8px' }}>
+              <Icon name="trophy" size={13} /> {d.prs}
+            </span>
+          ) : null}
+          <Icon name="chevron" size={16} />
         </div>
-        {d.prs ? (
-          <span className="pr-badge" style={{ fontSize: 12, padding: '2px 8px' }}>
-            <Icon name="trophy" size={13} /> {d.prs}
-          </span>
-        ) : null}
+        <PostMeta d={d} withTime={hideUser} />
+        <div style={{ marginTop: 6 }}>
+          {d.ex.slice(0, 4).map((x, i) => (
+            <div key={i} className="row small" style={{ gap: 6, padding: '2px 0' }}>
+              <span className="grow ellipsis">
+                {x.n}
+                {x.v && <span className="tiny faint"> · {x.v}</span>}
+              </span>
+              <span className="tiny muted tnum" style={{ flex: 'none' }}>
+                {x.s}세트{x.top && ` · ${x.top}`}
+              </span>
+            </div>
+          ))}
+          {d.ex.length > 4 && <div className="tiny muted" style={{ marginTop: 2 }}>운동 {d.ex.length - 4}개 더 · 눌러서 자세히 보기</div>}
+        </div>
       </div>
+      <Reactions p={p} isMine={isMine} onChange={setP} onComments={go} />
+    </div>
+  );
+}
+
+const postPath = (p: Post) => `/friends/${p.user.id}/w/${encodeURIComponent(p.id)}`;
+
+function PostMeta({ d, withTime }: { d: Post['data']; withTime?: boolean }) {
+  return (
+    <>
       <div className="tiny muted tnum" style={{ marginTop: 4 }}>
-        {hideUser && `${fmtTime(d.start)} · `}
+        {withTime && `${fmtTime(d.start)} · `}
         {fmtDurationLong(d.end - d.start)} · {d.sets}세트{d.vol > 0 && ` · ${fmtVolume(d.vol)}`}
       </div>
       {(d.plan || d.cycle) && (
@@ -639,50 +648,266 @@ function PostCard({ p: p0, mine, hideUser }: { p: Post; mine?: boolean; hideUser
             : `✓ ${d.plan} 계획대로`}
         </div>
       )}
-      <div style={{ marginTop: 6 }}>
-        {shown.map((x, i) => (
-          <div key={i} className="row small" style={{ gap: 6, padding: '2px 0' }}>
-            <span className="grow ellipsis">
-              {x.n}
-              {x.v && <span className="tiny faint"> · {x.v}</span>}
+    </>
+  );
+}
+
+/** 이모지 반응 줄 + 댓글 수. 내 운동이면 받은 반응만 */
+function Reactions({ p, isMine, onChange, onComments }: { p: Post; isMine: boolean; onChange: (p: Post) => void; onComments?: () => void }) {
+  const meId = useSocial((s) => s.me?.id);
+  const [busy, setBusy] = useState(false);
+  const cheers = p.cheers ?? [];
+  const emo = (c: { emoji?: string }) => c.emoji ?? '👏';
+  // 이모지별 누른 사람
+  const byEmoji = REACTIONS.map((e) => {
+    const who = cheers.filter((c) => emo(c) === e);
+    return { e, n: who.length, mine: who.some((c) => c.id === meId), names: who.map((c) => (c.id === meId ? '나' : c.nickname)) };
+  });
+  const react = async (e: string, on: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    // 바로 반영하고 서버 결과로 맞춤
+    const optimistic = on ? [...cheers, { id: meId ?? '', nickname: '나', emoji: e }] : cheers.filter((c) => !(c.id === meId && emo(c) === e));
+    onChange({ ...p, cheers: optimistic });
+    try {
+      const r = await call<Post | null>('wl_cheer', { p_user: p.user.id, p_workout: p.id, p_emoji: e, p_on: on });
+      if (r) onChange({ ...p, ...r, comment_list: p.comment_list });
+    } catch (err) {
+      onChange(p);
+      await notify('반응을 남기지 못했어요', errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const nComments = p.comment_list?.length ?? p.comments ?? 0;
+  return (
+    <div className="reactions">
+      {byEmoji
+        .filter((x) => !isMine || x.n > 0)
+        .map((x) =>
+          isMine ? (
+            <span key={x.e} className="react" title={x.names.join(', ')}>
+              {x.e}
+              <b>{x.n}</b>
             </span>
-            <span className="tiny muted tnum" style={{ flex: 'none' }}>
-              {x.s}세트{x.top && ` · ${x.top}`}
-            </span>
-          </div>
-        ))}
-        {d.ex.length > 4 && (
-          <button className="tiny muted" style={{ marginTop: 2 }} onClick={() => setOpen((v) => !v)}>
-            {open ? '접기' : `운동 ${d.ex.length - 4}개 더 보기`}
-          </button>
+          ) : (
+            <button
+              key={x.e}
+              className={'react' + (x.mine ? ' on' : '')}
+              aria-pressed={x.mine}
+              aria-label={`${x.e}${x.n ? ` ${x.n}` : ''}`}
+              title={x.names.join(', ')}
+              disabled={busy}
+              onClick={() => void react(x.e, !x.mine)}
+            >
+              {x.e}
+              {x.n > 0 && <b>{x.n}</b>}
+            </button>
+          ),
         )}
+      {onComments ? (
+        <button className="react" style={{ marginLeft: 'auto' }} onClick={onComments} aria-label={`댓글 ${nComments}개`}>
+          💬{nComments > 0 && <b>{nComments}</b>}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/** 몇 분 전 / 몇 시간 전 / 날짜 */
+function ago(ts: number) {
+  const m = Math.floor((Date.now() - ts) / 60000);
+  if (m < 1) return '방금';
+  if (m < 60) return `${m}분 전`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}시간 전`;
+  const d = new Date(ts);
+  return `${d.getMonth() + 1}월 ${d.getDate()}일`;
+}
+
+// ─── 운동 하나 자세히 + 댓글 ─────────────────────────────────
+export function PostDetail() {
+  const { uid = '', wid = '' } = useParams();
+  const navigate = useNavigate();
+  const me = useSocial((s) => s.me);
+  const [p, setP] = useState<Post | null | undefined>(undefined);
+  const [err, setErr] = useState<string | null>(null);
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    call<Post | null>('wl_post', { p_user: uid, p_workout: wid })
+      .then((r) => alive && setP(r))
+      .catch((e) => alive && setErr(errorText(e)));
+    return () => {
+      alive = false;
+    };
+  }, [uid, wid]);
+
+  const isMine = me?.id === uid;
+  const send = async () => {
+    const body = text.trim();
+    if (!body || sending || !p) return;
+    setSending(true);
+    try {
+      const list = await call<Comment[]>('wl_comment', { p_user: uid, p_workout: wid, p_body: body });
+      setP({ ...p, comment_list: list, comments: list.length });
+      setText('');
+    } catch (e) {
+      await notify('댓글을 남기지 못했어요', errorText(e));
+    } finally {
+      setSending(false);
+    }
+  };
+  const remove = async (c: Comment) => {
+    if (!p || !(await ask({ title: '댓글을 지울까요?', ok: '지우기', danger: true }))) return;
+    try {
+      const list = await call<Comment[]>('wl_delete_comment', { p_id: c.id });
+      setP({ ...p, comment_list: list, comments: list.length });
+    } catch (e) {
+      await notify('지우지 못했어요', errorText(e));
+    }
+  };
+
+  const d = p?.data;
+  const when = d ? new Date(d.start) : null;
+  return (
+    <div className="page">
+      <div className="page-head">
+        <button className="icon-btn" onClick={() => navigate(-1)} aria-label="뒤로">
+          <Icon name="back" />
+        </button>
+        <h1 className="small">운동 기록</h1>
       </div>
-      {(!isMine || cheers.length > 0) && (
-        <div className="reactions">
-          {byEmoji
-            .filter((x) => !isMine || x.n > 0)
-            .map((x) =>
-              isMine ? (
-                <span key={x.e} className="react" title={x.names.join(', ')}>
-                  {x.e}
-                  <b>{x.n}</b>
+      {err && <div className="empty">{err}</div>}
+      {p === undefined && !err && <div className="empty">불러오는 중…</div>}
+      {p === null && <div className="empty">친구가 이 운동을 지웠거나 공유를 껐어요.</div>}
+      {p && d && when && (
+        <>
+          <div className="row" style={{ gap: 10, marginBottom: 10 }}>
+            <Link to={`/friends/${p.user.id}`}>
+              <Avatar u={p.user} size={40} />
+            </Link>
+            <div className="grow" style={{ minWidth: 0 }}>
+              <Link to={`/friends/${p.user.id}`} className="small" style={{ fontWeight: 700 }}>
+                {isMine ? '나' : p.user.nickname}
+              </Link>
+              <div className="tiny muted">
+                {when.getMonth() + 1}월 {when.getDate()}일 ({'일월화수목금토'[when.getDay()]}) · {fmtTime(d.start)}–{fmtTime(d.end)}
+              </div>
+            </div>
+            {d.prs ? (
+              <span className="pr-badge" style={{ fontSize: 12, padding: '2px 8px' }}>
+                <Icon name="trophy" size={13} /> 신기록 {d.prs}
+              </span>
+            ) : null}
+          </div>
+          <div style={{ fontSize: 20, fontWeight: 800 }}>{d.name}</div>
+          <PostMeta d={d} />
+
+          <div className="stats" style={{ gridTemplateColumns: 'repeat(3, 1fr)', marginTop: 12 }}>
+            <div className="stat">
+              <div className="label">시간</div>
+              <div className="value" style={{ fontSize: 18 }}>
+                {fmtDurationLong(d.end - d.start)}
+              </div>
+            </div>
+            <div className="stat">
+              <div className="label">세트</div>
+              <div className="value" style={{ fontSize: 18 }}>
+                {d.sets}
+              </div>
+            </div>
+            <div className="stat">
+              <div className="label">볼륨</div>
+              <div className="value" style={{ fontSize: 18 }}>
+                {d.vol > 0 ? fmtVolume(d.vol) : '-'}
+              </div>
+            </div>
+          </div>
+
+          {d.ex.map((x, i) => (
+            <div key={i} className="card">
+              <div className="row" style={{ gap: 6 }}>
+                <span className="grow" style={{ fontWeight: 700 }}>
+                  {x.n}
+                  {x.v && <span className="tiny faint" style={{ fontWeight: 500 }}> · {x.v}</span>}
                 </span>
+                <span className="tiny muted">{x.s}세트</span>
+              </div>
+              {x.sets?.length ? (
+                <div style={{ marginTop: 6 }}>
+                  {(() => {
+                    let n = 0;
+                    return x.sets.map((st, k) => {
+                      const label = st.k === 'w' ? 'W' : st.k === 'd' ? 'D' : String(++n);
+                      return (
+                        <div key={k} className="row small tnum" style={{ gap: 10, padding: '3px 0', color: st.k === 'w' ? 'var(--text-3)' : undefined }}>
+                          <span className="tiny muted" style={{ width: 18, textAlign: 'center', fontWeight: 700 }}>
+                            {label}
+                          </span>
+                          <span className="grow">{st.t}</span>
+                          {st.rp && <span className="tag">레스트-포즈</span>}
+                          {st.f && <span className="tag warn">실패</span>}
+                        </div>
+                      );
+                    });
+                  })()}
+                </div>
               ) : (
-                <button
-                  key={x.e}
-                  className={'react' + (x.mine ? ' on' : '')}
-                  aria-pressed={x.mine}
-                  aria-label={`${x.e}${x.n ? ` ${x.n}` : ''}`}
-                  title={x.names.join(', ')}
-                  disabled={busy}
-                  onClick={() => void react(x.e, !x.mine)}
-                >
-                  {x.e}
-                  {x.n > 0 && <b>{x.n}</b>}
+                x.top && <div className="tiny muted" style={{ marginTop: 4 }}>최고 {x.top}</div>
+              )}
+            </div>
+          ))}
+
+          <div className="card" style={{ paddingTop: 2 }}>
+            <Reactions p={p} isMine={isMine} onChange={(x) => setP(x)} />
+          </div>
+
+          <div className="section-title">댓글 {p.comment_list?.length ? p.comment_list.length : ''}</div>
+          {!p.comment_list?.length && <div className="small faint" style={{ margin: '0 2px 10px' }}>첫 댓글을 남겨 보세요.</div>}
+          {p.comment_list?.map((c) => (
+            <div key={c.id} className="row" style={{ gap: 10, alignItems: 'flex-start', padding: '8px 2px' }}>
+              <Link to={`/friends/${c.user.id}`}>
+                <Avatar u={c.user} size={30} />
+              </Link>
+              <div className="grow" style={{ minWidth: 0 }}>
+                <div className="tiny">
+                  <b>{c.user.id === me?.id ? '나' : c.user.nickname}</b> <span className="faint">{ago(c.at)}</span>
+                </div>
+                <div className="small" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', marginTop: 1 }}>
+                  {c.body}
+                </div>
+              </div>
+              {(c.user.id === me?.id || isMine) && (
+                <button className="icon-btn" aria-label="댓글 지우기" onClick={() => void remove(c)}>
+                  <Icon name="trash" size={16} />
                 </button>
-              ),
-            )}
-        </div>
+              )}
+            </div>
+          ))}
+          <form
+            className="row comment-box"
+            style={{ gap: 8 }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void send();
+            }}
+          >
+            <input
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder={isMine ? '댓글 달기' : `${p.user.nickname}님에게 댓글 달기`}
+              maxLength={300}
+              enterKeyHint="send"
+              style={{ flex: 1 }}
+            />
+            <button type="submit" className="btn primary" disabled={!text.trim() || sending}>
+              보내기
+            </button>
+          </form>
+        </>
       )}
     </div>
   );
