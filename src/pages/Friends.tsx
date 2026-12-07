@@ -1,17 +1,19 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ask, notify } from '../components/Dialog';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
 import { dayKey, parseDayKey } from '../lib/calendar';
-import { errorText, rpc, socialReady, type AuthResult, type FriendsInfo, type Post, type Profile, type Relation, type SUser } from '../lib/socialApi';
+import { errorText, rpc, socialReady, type AuthResult, type CheerNote, type FriendsInfo, type Post, type Profile, type ProgramData, type Relation, type RoutineData, type SUser } from '../lib/socialApi';
+import { planProgramImport, planRoutineImport } from '../lib/socialImport';
+import { dayLabel as slotLabel, weeksOf } from '../lib/program';
 import { fmtDurationLong, fmtTime } from '../lib/util';
 import { fmtVolume } from '../lib/stats';
 import { call, signedIn, syncSocial, useSocial } from '../social';
 import { useStore } from '../store';
 
 // 탭을 오가도 깜빡이지 않게 마지막으로 받은 것을 들고 있음
-let cache: { friends: FriendsInfo | null; feed: Post[]; more: boolean } = { friends: null, feed: [], more: false };
+let cache: { friends: FriendsInfo | null; feed: Post[]; more: boolean; cheers: CheerNote[] } = { friends: null, feed: [], more: false, cheers: [] };
 const PAGE = 30;
 
 export function Friends() {
@@ -71,7 +73,7 @@ function AuthScreen() {
         r = await rpc<AuthResult>('wl_signup', { p_username: uname, p_password: password, p_nickname: nickname.trim() });
         updateSettings({ shareWorkouts: share });
       } else r = await rpc<AuthResult>('wl_recover', { p_username: uname, p_code: code, p_password: password });
-      cache = { friends: null, feed: [], more: false };
+      cache = { friends: null, feed: [], more: false, cheers: [] };
       signedIn(r);
     } catch (e) {
       setErr(errorText(e));
@@ -273,12 +275,23 @@ function FriendsHome() {
     };
   }, [picked]);
 
+  const [cheerNotes, setCheerNotes] = useState<CheerNote[]>(cache.cheers);
+  const cheersSeen = useSocial((s) => s.cheersSeen ?? 0);
+  const newCheers = cheerNotes.filter((c) => c.at > cheersSeen);
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
       await syncSocial();
-      const [f, p] = await Promise.all([call<FriendsInfo>('wl_friends'), call<Post[]>('wl_feed', { p_before: null, p_limit: PAGE })]);
-      cache = { friends: f, feed: p, more: p.length === PAGE };
+      const [f, p, ch] = await Promise.all([
+        call<FriendsInfo>('wl_friends'),
+        call<Post[]>('wl_feed', { p_before: null, p_limit: PAGE }),
+        call<CheerNote[]>('wl_my_cheers').catch(() => [] as CheerNote[]),
+      ]);
+      setCheerNotes(ch);
+      // 처음 로그인했을 때는 예전 응원을 새 알림으로 띄우지 않음
+      if (useSocial.getState().cheersSeen == null) useSocial.setState({ cheersSeen: ch[0]?.at ?? 0 });
+      cache = { friends: f, feed: p, more: p.length === PAGE, cheers: ch };
       setFriends(f);
       setFeed(p);
       setMore(p.length === PAGE);
@@ -372,6 +385,23 @@ function FriendsHome() {
           {err ?? `내 운동을 올리지 못했어요. ${errorText(syncError)}`}
           <button className="btn ghost sm" style={{ marginLeft: 8 }} onClick={() => void load()}>
             다시 시도
+          </button>
+        </div>
+      )}
+
+      {newCheers.length > 0 && (
+        <div className="card row" style={{ gap: 10, boxShadow: 'inset 0 0 0 1px var(--accent)' }}>
+          <span style={{ fontSize: 22 }}>👏</span>
+          <div className="grow small" style={{ minWidth: 0 }}>
+            {newCheers.slice(0, 3).map((c, i) => (
+              <div key={i} className="ellipsis">
+                <b>{c.user.nickname}</b>님이 '{c.name}'에 응원했어요
+              </div>
+            ))}
+            {newCheers.length > 3 && <div className="tiny muted">외 {newCheers.length - 3}개</div>}
+          </div>
+          <button className="btn ghost sm" onClick={() => useSocial.setState({ cheersSeen: newCheers[0].at })}>
+            확인
           </button>
         </div>
       )}
@@ -511,9 +541,33 @@ export function Avatar({ u, size = 34 }: { u: SUser; size?: number }) {
   );
 }
 
-function PostCard({ p, mine, hideUser }: { p: Post; mine?: boolean; hideUser?: boolean }) {
+function PostCard({ p: p0, mine, hideUser }: { p: Post; mine?: boolean; hideUser?: boolean }) {
   const [open, setOpen] = useState(false);
+  const [p, setP] = useState(p0);
+  useEffect(() => setP(p0), [p0]);
+  const meId = useSocial((s) => s.me?.id);
+  const [busy, setBusy] = useState(false);
   const d = p.data;
+  const cheers = p.cheers ?? [];
+  const cheered = cheers.some((c) => c.id === meId);
+  const isMine = mine ?? p.user.id === meId;
+  const cheer = async () => {
+    if (busy) return;
+    setBusy(true);
+    // 바로 반영하고 서버 결과로 맞춤
+    const optimistic = cheered ? cheers.filter((c) => c.id !== meId) : [...cheers, { id: meId ?? '', nickname: '나' }];
+    setP({ ...p, cheers: optimistic });
+    try {
+      const r = await call<Post | null>('wl_cheer', { p_user: p.user.id, p_workout: p.id, p_on: !cheered });
+      if (r) setP(r);
+    } catch (e) {
+      setP(p);
+      await notify('응원하지 못했어요', errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const names = cheers.map((c) => (c.id === meId ? '나' : c.nickname));
   const shown = open ? d.ex : d.ex.slice(0, 4);
   return (
     <div className="card">
@@ -580,6 +634,21 @@ function PostCard({ p, mine, hideUser }: { p: Post; mine?: boolean; hideUser?: b
           </button>
         )}
       </div>
+      {(!isMine || cheers.length > 0) && (
+        <div className="row" style={{ gap: 8, marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--line)' }}>
+          {!isMine && (
+            <button className={'btn sm ' + (cheered ? 'primary' : 'soft')} onClick={() => void cheer()} aria-pressed={cheered} disabled={busy}>
+              👏 {cheered ? '응원했어요' : '응원하기'}
+            </button>
+          )}
+          {cheers.length > 0 && (
+            <span className="tiny muted grow ellipsis">
+              👏 {names.slice(0, 3).join(', ')}
+              {names.length > 3 && ` 외 ${names.length - 3}명`}
+            </span>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -783,7 +852,7 @@ export function FriendProfile() {
     if (!(await ask({ title: `${p.user.nickname}님과 친구를 끊을까요?`, message: '서로의 운동과 루틴이 더 이상 보이지 않아요.', ok: '친구 끊기', danger: true }))) return;
     try {
       await call('wl_unfriend', { p_user: uid });
-      cache = { friends: null, feed: [], more: false };
+      cache = { friends: null, feed: [], more: false, cheers: [] };
       navigate('/friends', { replace: true });
     } catch (e) {
       await notify('처리하지 못했어요', errorText(e));
@@ -791,6 +860,33 @@ export function FriendProfile() {
   };
 
   const isMe = me?.id === uid;
+  const addImported = useStore((s) => s.addImported);
+  const importRoutine = async (data: RoutineData) => {
+    if (!p || !data.full) return;
+    const st = useStore.getState();
+    const plan = planRoutineImport({ name: data.name, full: data.full }, st, p.user.nickname);
+    const extra = plan.exercises.length ? ` 내 앱에 없는 운동 ${plan.exercises.length}개도 함께 추가돼요.` : '';
+    if (!(await ask({ title: `'${data.name}' 루틴을 가져올까요?`, message: `내 루틴에 복사돼요. ${p.user.nickname}님이 나중에 바꿔도 내 복사본은 그대로예요.${extra}`, ok: '가져오기' })))
+      return;
+    addImported(plan);
+    navigate(`/routines/${plan.routines[0].id}`);
+  };
+  const importProgram = async (data: ProgramData) => {
+    if (!p) return;
+    const st = useStore.getState();
+    const plan = planProgramImport(data, { ...st, programs: st.programs ?? [] }, p.user.nickname);
+    const extra = plan.exercises.length ? ` 내 앱에 없는 운동 ${plan.exercises.length}개도 함께 추가돼요.` : '';
+    if (
+      !(await ask({
+        title: `'${data.name}' 프로그램을 가져올까요?`,
+        message: `하루 운동 ${data.routines.length}개와 함께 내 프로그램에 복사돼요. ${p.user.nickname}님이 나중에 바꿔도 내 복사본은 그대로예요.${extra}`,
+        ok: '가져오기',
+      }))
+    )
+      return;
+    addImported(plan);
+    navigate(`/programs/${plan.program!.id}`);
+  };
   return (
     <div className="page">
       <div className="page-head">
@@ -815,13 +911,22 @@ export function FriendProfile() {
           {p.routines.length === 0 && <div className="small faint" style={{ margin: '0 2px' }}>공유한 루틴이 없어요.</div>}
           {p.routines.map((r) => (
             <div key={r.id} className="card">
-              <button className="row" style={{ width: '100%', gap: 8, textAlign: 'left' }} onClick={() => setOpenR(openR === r.id ? null : r.id)}>
-                <span className="grow ellipsis" style={{ fontWeight: 700 }}>
-                  {r.data.name}
-                </span>
-                <span className="tiny muted">운동 {r.data.ex.length}개</span>
-                <Icon name={openR === r.id ? 'up' : 'down'} size={16} />
-              </button>
+              <div className="row" style={{ gap: 8 }}>
+                <button className="row grow" style={{ gap: 8, textAlign: 'left', minWidth: 0 }} onClick={() => setOpenR(openR === r.id ? null : r.id)}>
+                  <span className="grow ellipsis" style={{ fontWeight: 700 }}>
+                    {r.data.name}
+                  </span>
+                  <span className="tiny muted" style={{ flex: 'none' }}>
+                    운동 {r.data.ex.length}개
+                  </span>
+                  <Icon name={openR === r.id ? 'up' : 'down'} size={16} />
+                </button>
+                {r.data.full && !isMe && (
+                  <button className="btn soft sm" style={{ flex: 'none' }} onClick={() => void importRoutine(r.data)}>
+                    <Icon name="download" size={14} /> 가져오기
+                  </button>
+                )}
+              </div>
               {(openR === r.id ? r.data.ex : r.data.ex.slice(0, 3)).map((x, i) => (
                 <div key={i} className="small" style={{ padding: '3px 0' }}>
                   <div className="row" style={{ gap: 6 }}>
@@ -837,6 +942,15 @@ export function FriendProfile() {
               {openR !== r.id && r.data.ex.length > 3 && <div className="tiny faint">외 {r.data.ex.length - 3}개</div>}
             </div>
           ))}
+
+          {(p.programs?.length ?? 0) > 0 && (
+            <>
+              <div className="section-title">공유한 프로그램</div>
+              {p.programs!.map((x) => (
+                <SharedProgramCard key={x.id} data={x.data} canImport={!isMe} onImport={() => void importProgram(x.data)} />
+              ))}
+            </>
+          )}
 
           <div className="section-title">최근 30일 운동</div>
           {p.posts.length === 0 && <div className="small faint" style={{ margin: '0 2px' }}>공유한 운동이 없어요.</div>}
@@ -979,6 +1093,59 @@ function FriendCalendar({
       </div>
       <div className="tiny faint" style={{ marginTop: 8, textAlign: 'center' }}>
         친구가 공유한 최근 30일 운동이에요. 날짜를 누르면 그날 운동만 보여요.
+      </div>
+    </div>
+  );
+}
+
+/** 친구 프로필의 공유 프로그램: 칸별 루틴 이름 (여러 주면 1주차만 펼치고 나머지는 접음) */
+function SharedProgramCard({ data, canImport, onImport }: { data: ProgramData; canImport: boolean; onImport: () => void }) {
+  const weekStart = useStore((s) => s.settings.weekStart);
+  const [open, setOpen] = useState(false);
+  const W = weeksOf(data);
+  const train = data.days.filter((d) => d != null).length;
+  const kind = W >= 2 ? `${W}주 프로그램` : `${data.days.length}일 사이클`;
+  const perWeek = Math.round((train / data.days.length) * 7 * 10) / 10;
+  const rows = data.days.map((d, i) => ({ i, name: d != null ? data.routines[d]?.name : null }));
+  const shown = open ? rows : rows.slice(0, Math.min(rows.length, 7));
+  return (
+    <div className="card">
+      <div className="row" style={{ gap: 8 }}>
+        <div className="grow" style={{ minWidth: 0 }}>
+          <div className="ellipsis" style={{ fontWeight: 700 }}>
+            {data.name}
+          </div>
+          <div className="tiny muted">
+            {kind} · 주 {perWeek}회 운동 · 하루 운동 {data.routines.length}개
+          </div>
+        </div>
+        {canImport && (
+          <button className="btn soft sm" onClick={onImport}>
+            <Icon name="download" size={14} /> 가져오기
+          </button>
+        )}
+      </div>
+      <div style={{ marginTop: 6 }}>
+        {shown.map(({ i, name }) => (
+          <Fragment key={i}>
+            {W >= 2 && i % 7 === 0 && (
+              <div className="tiny faint" style={{ fontWeight: 700, marginTop: i ? 6 : 0 }}>
+                {i / 7 + 1}주차
+              </div>
+            )}
+            <div className="row small" style={{ gap: 8, padding: '1px 0' }}>
+              <span className="tiny muted" style={{ width: 44, flex: 'none' }}>
+                {slotLabel(i, W >= 2 ? 7 : data.days.length, weekStart, W >= 1)}
+              </span>
+              <span className={'ellipsis ' + (name ? '' : 'faint')}>{name ?? '휴식'}</span>
+            </div>
+          </Fragment>
+        ))}
+        {rows.length > 7 && (
+          <button className="tiny muted" style={{ marginTop: 4 }} onClick={() => setOpen((v) => !v)}>
+            {open ? '접기' : `${rows.length - 7}칸 더 보기`}
+          </button>
+        )}
       </div>
     </div>
   );

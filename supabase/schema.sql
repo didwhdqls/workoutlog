@@ -75,6 +75,25 @@ create table if not exists wl.routines (
   primary key (user_id, routine_id)
 );
 
+create table if not exists wl.programs (
+  user_id uuid not null references wl.users (id) on delete cascade,
+  program_id text not null,
+  pos int not null default 0,
+  data jsonb not null,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, program_id)
+);
+
+/** 👏 응원: 친구 운동(post)에 누름. 운동이 지워지면 같이 지워짐 */
+create table if not exists wl.cheers (
+  post_user uuid not null,
+  workout_id text not null,
+  from_id uuid not null references wl.users (id) on delete cascade,
+  at timestamptz not null default now(),
+  primary key (post_user, workout_id, from_id),
+  foreign key (post_user, workout_id) references wl.posts (user_id, workout_id) on delete cascade
+);
+
 -- ── 내부 도우미 (wl 스키마: 앱에서 직접 못 부름) ──────────────
 
 create or replace function wl.err(code text) returns void
@@ -445,7 +464,7 @@ begin
   delete from wl.routines
   where user_id = me and routine_id not in (select e ->> 'id' from jsonb_array_elements(p_items) e);
   for x in select * from jsonb_array_elements(p_items) loop
-    if length(x::text) > 30000 then perform wl.err('too_big'); end if;
+    if length(x::text) > 60000 then perform wl.err('too_big'); end if;
     insert into wl.routines (user_id, routine_id, pos, data, updated_at)
     values (me, x ->> 'id', i, x -> 'data', now())
     on conflict (user_id, routine_id) do update set pos = excluded.pos, data = excluded.data, updated_at = now();
@@ -454,13 +473,21 @@ begin
   return jsonb_build_object('count', i);
 end $$;
 
-create or replace function wl.post_json(p wl.posts) returns jsonb
+drop function if exists wl.post_json(wl.posts);
+/** 운동 하나 + 응원한 사람들 (viewer: 보는 사람) */
+create or replace function wl.post_json(p wl.posts, viewer uuid) returns jsonb
 language sql stable as $$
   select jsonb_build_object(
     'user', wl.user_json(p.user_id),
     'id', p.workout_id,
     'at', (extract(epoch from p.at) * 1000)::bigint,
-    'data', p.data)
+    'data', p.data,
+    'cheers', coalesce((
+      select jsonb_agg(jsonb_build_object('id', u.id, 'nickname', u.nickname) order by c.at)
+      from wl.cheers c join wl.users u on u.id = c.from_id
+      where c.post_user = p.user_id and c.workout_id = p.workout_id
+        and (c.from_id = viewer or c.from_id = p.user_id or wl.is_friend(viewer, c.from_id) or p.user_id = viewer)
+    ), '[]'::jsonb))
 $$;
 
 /** 친구들(과 나)의 최근 30일 운동. p_before(ms) 이전 것을 p_limit개 */
@@ -470,7 +497,7 @@ declare
   me uuid := wl.auth(p_token);
 begin
   return coalesce((
-    select jsonb_agg(wl.post_json(p) order by p.at desc)
+    select jsonb_agg(wl.post_json(p, me) order by p.at desc)
     from (
       select * from wl.posts p
       where (p.user_id = me or p.user_id in (select friend_id from wl.friends where user_id = me))
@@ -491,12 +518,16 @@ begin
   return jsonb_build_object(
     'user', wl.user_json(p_user),
     'posts', coalesce((
-      select jsonb_agg(wl.post_json(p) order by p.at desc)
+      select jsonb_agg(wl.post_json(p, me) order by p.at desc)
       from (select * from wl.posts where user_id = p_user and at > now() - interval '30 days' order by at desc limit 30) p
     ), '[]'::jsonb),
     'routines', coalesce((
       select jsonb_agg(jsonb_build_object('id', r.routine_id, 'data', r.data, 'updated_at', (extract(epoch from r.updated_at) * 1000)::bigint) order by r.pos)
       from wl.routines r where r.user_id = p_user
+    ), '[]'::jsonb),
+    'programs', coalesce((
+      select jsonb_agg(jsonb_build_object('id', x.program_id, 'data', x.data, 'updated_at', (extract(epoch from x.updated_at) * 1000)::bigint) order by x.pos)
+      from wl.programs x where x.user_id = p_user
     ), '[]'::jsonb)
   );
 end $$;
@@ -524,7 +555,7 @@ declare
   me uuid := wl.auth(p_token);
 begin
   return coalesce((
-    select jsonb_agg(wl.post_json(p) order by p.at desc)
+    select jsonb_agg(wl.post_json(p, me) order by p.at desc)
     from (
       select * from wl.posts p
       where (p.user_id = me or p.user_id in (select friend_id from wl.friends where user_id = me))
@@ -534,6 +565,57 @@ begin
       order by p.at desc
       limit 100
     ) p), '[]'::jsonb);
+end $$;
+
+/** 공유한 프로그램 통째로 바꾸기. p_items: [{id, data}] (data에 그 프로그램의 루틴까지 들어 있음) */
+create or replace function public.wl_sync_programs(p_token text, p_items jsonb) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+  x jsonb;
+  i int := 0;
+begin
+  if jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) > 30 then perform wl.err('too_big'); end if;
+  delete from wl.programs
+  where user_id = me and program_id not in (select e ->> 'id' from jsonb_array_elements(p_items) e);
+  for x in select * from jsonb_array_elements(p_items) loop
+    if length(x::text) > 300000 then perform wl.err('too_big'); end if;
+    insert into wl.programs (user_id, program_id, pos, data, updated_at)
+    values (me, x ->> 'id', i, x -> 'data', now())
+    on conflict (user_id, program_id) do update set pos = excluded.pos, data = excluded.data, updated_at = now();
+    i := i + 1;
+  end loop;
+  return jsonb_build_object('count', i);
+end $$;
+
+/** 친구 운동에 👏 응원 (p_on = false면 취소). 친구 운동에만 */
+create or replace function public.wl_cheer(p_token text, p_user uuid, p_workout text, p_on boolean) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+begin
+  if not wl.is_friend(me, p_user) then perform wl.err('not_friend'); end if;
+  if not exists (select 1 from wl.posts where user_id = p_user and workout_id = p_workout) then perform wl.err('no_post'); end if;
+  if p_on then
+    insert into wl.cheers (post_user, workout_id, from_id) values (p_user, p_workout, me) on conflict do nothing;
+  else
+    delete from wl.cheers where post_user = p_user and workout_id = p_workout and from_id = me;
+  end if;
+  return coalesce((select wl.post_json(p, me) from wl.posts p where p.user_id = p_user and p.workout_id = p_workout), 'null'::jsonb);
+end $$;
+
+/** 내 운동에 받은 응원 (최근 30일, 최신순) */
+create or replace function public.wl_my_cheers(p_token text) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+begin
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('user', wl.user_json(c.from_id), 'workout_id', c.workout_id, 'name', p.data ->> 'name',
+                                        'at', (extract(epoch from c.at) * 1000)::bigint) order by c.at desc)
+    from (select * from wl.cheers where post_user = me and at > now() - interval '30 days' order by at desc limit 50) c
+    join wl.posts p on p.user_id = c.post_user and p.workout_id = c.workout_id
+  ), '[]'::jsonb);
 end $$;
 
 -- 내부 도우미는 앱에서 못 부르게

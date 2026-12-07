@@ -22,6 +22,7 @@ import {
 } from '../lib/program';
 import { anchorFor, programToday, weekIndex, yesterday } from '../lib/programToday';
 import { uid } from '../lib/util';
+import { socialReady } from '../lib/socialApi';
 import { useMaps, useStore } from '../store';
 import type { MuscleGroup, Program, Routine } from '../types';
 import { MuscleRow } from './Stats';
@@ -140,6 +141,7 @@ function ProgramCard({ p, routines, weekStart }: { p: Program; routines: Map<str
         <div style={{ fontWeight: 700, fontSize: 16 }} className="ellipsis grow">
           {p.name}
         </div>
+        {socialReady && p.shared && <span className="tag" style={{ flex: 'none' }}>공유</span>}
         {current && (
           <span className="tiny" style={{ color: 'var(--accent)', fontWeight: 700, flex: 'none' }}>
             진행 중
@@ -268,6 +270,27 @@ export function ProgramEdit() {
         style={{ fontSize: 18, fontWeight: 700, background: 'var(--surface)', marginBottom: 14 }}
         autoFocus={isNew}
       />
+
+      {socialReady && (
+        <button
+          className="card row"
+          style={{ width: '100%', gap: 10, textAlign: 'left', padding: '10px 14px', marginTop: -4 }}
+          role="switch"
+          aria-checked={!!draft.shared}
+          onClick={() => update((p) => ({ ...p, shared: p.shared ? undefined : true }))}
+        >
+          <Icon name="users" size={18} />
+          <span className="grow">
+            <span className="small" style={{ fontWeight: 600 }}>
+              {draft.shared ? '친구에게 공유' : '비공개'}
+            </span>
+            <span className="tiny faint" style={{ display: 'block' }}>
+              {draft.shared ? '친구가 이 프로그램(하루 운동 포함)을 보고 가져갈 수 있어요' : '나만 보는 프로그램이에요'}
+            </span>
+          </span>
+          <span className={'switch' + (draft.shared ? ' on' : '')} aria-hidden="true" />
+        </button>
+      )}
 
       <div className="seg" style={{ marginBottom: 10 }}>
         <button className={!byWeek ? 'on' : ''} onClick={() => setMode(false)}>

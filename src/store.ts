@@ -119,6 +119,8 @@ interface Actions {
   setWorkoutShare: (id: string, share: boolean | undefined) => void;
   /** 루틴을 친구에게 공유할지 */
   setRoutineShared: (id: string, shared: boolean) => void;
+  /** 친구에게서 가져온 루틴·프로그램 (새 운동·기구 포함) 한 번에 추가 */
+  addImported: (x: { exercises: Exercise[]; variants: Variant[]; routines: Routine[]; program?: Program }) => void;
   /** 완료한 기록 고치기 (같은 id를 통째로 교체) */
   updateWorkout: (w: Workout) => void;
   // 휴식 타이머
@@ -632,6 +634,16 @@ export const useStore = create<Store>()(
             if (!w) return;
             if (share === undefined) delete w.share;
             else w.share = share;
+          }),
+        addImported: (x) =>
+          set((s) => {
+            s.exercises.push(...x.exercises);
+            s.variants.push(...x.variants);
+            s.routines.unshift(...x.routines);
+            if (x.program) {
+              if (!s.programs) s.programs = [];
+              s.programs.unshift(x.program);
+            }
           }),
         setRoutineShared: (id, shared) =>
           set((s) => {

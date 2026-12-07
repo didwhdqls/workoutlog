@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { latestBodyweight } from './lib/stats';
 import { rpc, socialReady, SocialError, type AuthResult, type SUser } from './lib/socialApi';
-import { hashOf, postData, routineData, SHARE_DAYS, workoutShared } from './lib/socialData';
+import { hashOf, postData, programData, routineData, SHARE_DAYS, workoutShared } from './lib/socialData';
 import { useStore } from './store';
 
 /**
@@ -16,6 +16,10 @@ interface SocialState {
   posted: Record<string, string>;
   /** 서버에 올린 공유 루틴 목록 해시 */
   routinesHash: string | null;
+  /** 서버에 올린 공유 프로그램 목록 해시 */
+  programsHash: string | null;
+  /** 확인한 마지막 응원 시각 (이후 응원만 알림) */
+  cheersSeen?: number;
   /** 가입·복구 직후 보여 줄 복구 코드 (확인 누를 때까지 남김) */
   recovery: string | null;
   /** 마지막 동기화 문제 (null = 정상) */
@@ -24,22 +28,22 @@ interface SocialState {
 
 export const useSocial = create<SocialState>()(
   persist(
-    (): SocialState => ({ token: null, me: null, posted: {}, routinesHash: null, recovery: null, syncError: null }),
+    (): SocialState => ({ token: null, me: null, posted: {}, routinesHash: null, programsHash: null, recovery: null, syncError: null }),
     {
       name: 'workoutlog-social-v1',
       storage: createJSONStorage(() => localStorage),
-      partialize: (s) => ({ token: s.token, me: s.me, posted: s.posted, routinesHash: s.routinesHash, recovery: s.recovery }),
+      partialize: (s) => ({ token: s.token, me: s.me, posted: s.posted, routinesHash: s.routinesHash, programsHash: s.programsHash, recovery: s.recovery, cheersSeen: s.cheersSeen }),
     },
   ),
 );
 
 export function signedIn(r: AuthResult) {
-  useSocial.setState({ token: r.token, me: r.user, posted: {}, routinesHash: null, recovery: r.recovery ?? null, syncError: null });
+  useSocial.setState({ token: r.token, me: r.user, posted: {}, routinesHash: null, programsHash: null, recovery: r.recovery ?? null, syncError: null, cheersSeen: undefined });
   void syncSocial();
 }
 
 export function signOutLocal() {
-  useSocial.setState({ token: null, me: null, posted: {}, routinesHash: null, recovery: null, syncError: null });
+  useSocial.setState({ token: null, me: null, posted: {}, routinesHash: null, programsHash: null, recovery: null, syncError: null, cheersSeen: undefined });
 }
 
 /** 로그인이 필요한 호출. 토큰이 만료됐으면 로그아웃 상태로 */
@@ -125,6 +129,15 @@ async function syncOnce() {
     await call('wl_sync_routines', { p_items: routines });
     useSocial.setState({ routinesHash: rh });
   }
+
+  // 프로그램 (그 프로그램의 하루 운동까지)
+  const rmap = new Map(d.routines.map((r) => [r.id, r]));
+  const programs = (d.programs ?? []).filter((p) => p.shared).map((p) => ({ id: p.id, data: programData(p, rmap, ctx) }));
+  const ph = hashOf(programs);
+  if (ph !== s.programsHash) {
+    await call('wl_sync_programs', { p_items: programs });
+    useSocial.setState({ programsHash: ph });
+  }
 }
 
 /** 앱에 한 번: 기록·루틴·설정이 바뀌거나 다시 연결되면 잠시 뒤 동기화 */
@@ -136,7 +149,7 @@ export function startSocialSync(): () => void {
     t = setTimeout(() => void syncSocial(), ms);
   };
   const unData = useStore.subscribe((a, b) => {
-    if (a.workouts !== b.workouts || a.routines !== b.routines || a.settings !== b.settings || a.programCycles !== b.programCycles) soon();
+    if (a.workouts !== b.workouts || a.routines !== b.routines || a.programs !== b.programs || a.settings !== b.settings || a.programCycles !== b.programCycles) soon();
   });
   const unSocial = useSocial.subscribe((a, b) => {
     if (a.token && a.token !== b.token) soon(0);

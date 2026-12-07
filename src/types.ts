@@ -245,6 +245,8 @@ export interface Program {
   createdAt: number;
   /** 여러 주 프로그램 (2주 이상): 요일 기준, days = 주 수 × 7칸 (1주차 월~일, 2주차 월~일…) */
   weeks?: number;
+  /** 친구에게 공유 (없으면 비공개) */
+  shared?: boolean;
 }
 
 /** 체성분(인바디) 기록. 측정한 항목만 입력 */

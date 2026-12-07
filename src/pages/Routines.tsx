@@ -180,7 +180,7 @@ export function RoutineEdit() {
               {draft.shared ? '친구에게 공유' : '비공개'}
             </span>
             <span className="tiny faint" style={{ display: 'block' }}>
-              {draft.shared ? '친구가 내 프로필에서 이 루틴을 볼 수 있어요' : '나만 보는 루틴이에요'}
+              {draft.shared ? '친구가 이 루틴을 보고 가져갈 수 있어요' : '나만 보는 루틴이에요'}
             </span>
           </span>
           <span className={'switch' + (draft.shared ? ' on' : '')} aria-hidden="true" />

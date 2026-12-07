@@ -62,6 +62,7 @@ const ERROR_TEXT: Record<string, string> = {
   too_many_friends: '친구는 300명까지예요.',
   too_many_requests: '보낸 친구 요청이 너무 많아요. 수락을 기다리는 요청을 정리해 주세요.',
   too_big: '올릴 내용이 너무 커요.',
+  no_post: '친구가 이 운동을 지웠거나 공유를 껐어요.',
 };
 
 /** 오류(또는 오류 코드) → 안내 문구 */
@@ -117,18 +118,55 @@ export interface Post {
   id: string;
   at: number;
   data: PostData;
+  /** 👏 응원한 사람 (내가 볼 수 있는 사람만) */
+  cheers?: { id: string; nickname: string }[];
+}
+
+/** 가져오기용: 운동·기구 정의 (친구 앱에 없으면 새로 만듦) */
+export interface ShareDefs {
+  ex: { id: string; name: string; muscle: string; track: string; sub?: string; secondary?: string[]; unilateral?: boolean }[];
+  v: { id: string; exerciseId: string; equipment: string; brand?: string; loading?: string; model?: string; label?: string; unit: string; perSide?: boolean }[];
+}
+export interface ShareItem {
+  exerciseId: string;
+  variantId: string | null;
+  grip?: string;
+  sets: { weight: number | null; reps: number | null; time: number | null; kind?: string; tags?: string[] }[];
+  restSec: number;
+  superset?: string;
+  supersetKind?: 'compound';
 }
 
 export interface RoutineData {
   v: 1;
   name: string;
   ex: { n: string; v?: string; s: number; d?: string }[];
+  /** 가져오기용 전체 구성 */
+  full?: { items: ShareItem[]; defs: ShareDefs };
+}
+
+export interface ProgramData {
+  v: 1;
+  name: string;
+  /** 칸마다 routines 번호 (휴식 null) */
+  days: (number | null)[];
+  weeks?: number;
+  routines: { name: string; items: ShareItem[] }[];
+  defs: ShareDefs;
 }
 
 export interface Profile {
   user: SUser;
   posts: Post[];
   routines: { id: string; data: RoutineData; updated_at: number }[];
+  programs?: { id: string; data: ProgramData; updated_at: number }[];
+}
+
+export interface CheerNote {
+  user: SUser;
+  workout_id: string;
+  name: string;
+  at: number;
 }
 
 export interface AuthResult {
