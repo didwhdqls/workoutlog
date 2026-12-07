@@ -4,8 +4,8 @@
  */
 
 /** Supabase 프로젝트 주소와 공개 키 (anon / publishable). 공개해도 되는 값 */
-const DEFAULT_URL = '';
-const DEFAULT_KEY = '';
+const DEFAULT_URL = 'https://luibzetnzszeohxhtfsv.supabase.co';
+const DEFAULT_KEY = 'sb_publishable_yb36cpc4KMNnxQiUrW0p3w_95gV166i';
 
 const URL_ = ((import.meta.env.VITE_SOCIAL_URL as string | undefined) || DEFAULT_URL).replace(/\/+$/, '');
 const KEY = (import.meta.env.VITE_SOCIAL_KEY as string | undefined) || DEFAULT_KEY;
