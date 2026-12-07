@@ -14,6 +14,13 @@ create schema if not exists extensions;
 create extension if not exists pgcrypto with schema extensions;
 
 create schema if not exists wl;
+-- 푸시 알림을 보내는 Edge Function을 부를 때 씀 (Supabase에 기본으로 있음, 없으면 메시지는 되고 푸시만 안 감)
+do $$
+begin
+  create extension if not exists pg_net;
+exception when others then
+  raise notice 'pg_net 없음: 푸시 알림 없이 진행';
+end $$;
 revoke all on schema wl from public;
 do $$
 begin
@@ -119,6 +126,46 @@ create table if not exists wl.comments (
   foreign key (post_user, workout_id) references wl.posts (user_id, workout_id) on delete cascade
 );
 create index if not exists comments_post on wl.comments (post_user, workout_id, at);
+
+/** 1:1 메시지. a < b (두 사람 id를 정렬). 30일 지나면 지움 */
+create table if not exists wl.messages (
+  id uuid primary key default gen_random_uuid(),
+  a uuid not null references wl.users (id) on delete cascade,
+  b uuid not null references wl.users (id) on delete cascade,
+  from_id uuid not null references wl.users (id) on delete cascade,
+  body text not null default '',
+  ref jsonb,
+  at timestamptz not null default now()
+);
+create index if not exists messages_pair on wl.messages (a, b, at desc);
+create index if not exists messages_at on wl.messages (at);
+
+/** 대화마다 마지막으로 읽은 때 */
+create table if not exists wl.chat_reads (
+  user_id uuid not null references wl.users (id) on delete cascade,
+  peer_id uuid not null references wl.users (id) on delete cascade,
+  read_at timestamptz not null default now(),
+  primary key (user_id, peer_id)
+);
+
+/** 푸시 알림: 기기 토큰 (알림을 켠 기기만) */
+create table if not exists wl.push_tokens (
+  token text primary key,
+  user_id uuid not null references wl.users (id) on delete cascade,
+  platform text not null default 'android',
+  updated_at timestamptz not null default now()
+);
+create index if not exists push_tokens_user on wl.push_tokens (user_id);
+
+/** 보낼 푸시 (Edge Function 'push'가 가져가서 보내고 지움) */
+create table if not exists wl.push_queue (
+  id bigserial primary key,
+  user_id uuid not null references wl.users (id) on delete cascade,
+  title text not null,
+  body text not null,
+  data jsonb not null default '{}'::jsonb,
+  at timestamptz not null default now()
+);
 
 -- ── 내부 도우미 (wl 스키마: 앱에서 직접 못 부름) ──────────────
 
@@ -733,6 +780,158 @@ declare
 begin
   if array_length(p_ids, 1) > 100 then perform wl.err('too_big'); end if;
   return coalesce((select jsonb_object_agg(id, avatar) from wl.users where id = any (p_ids) and avatar is not null), '{}'::jsonb);
+end $$;
+
+-- ── 메시지 ──────────────────────────────────────────────────
+
+/** 푸시 보내는 Edge Function을 깨움 (pg_net이 있을 때만. 없으면 그냥 넘어감) */
+create or replace function wl.kick_push() returns void
+language plpgsql as $$
+begin
+  if to_regproc('net.http_post') is null then return; end if;
+  execute 'select net.http_post(url := $1, body := $2)'
+  using 'https://luibzetnzszeohxhtfsv.supabase.co/functions/v1/push', '{}'::jsonb;
+exception when others then
+  null; -- 알림이 안 가도 메시지는 저장
+end $$;
+
+create or replace function wl.msg_json(m wl.messages) returns jsonb
+language sql stable as $$
+  select jsonb_build_object('id', m.id, 'from', m.from_id, 'body', m.body, 'ref', m.ref,
+                            'at', (extract(epoch from m.at) * 1000)::bigint)
+$$;
+
+/** 대화 목록: 친구와의 마지막 메시지, 안 읽은 수 (최근 30일) */
+create or replace function public.wl_chats(p_token text) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+begin
+  delete from wl.messages where at < now() - interval '30 days';
+  return coalesce((
+    select jsonb_agg(x.j order by x.at desc)
+    from (
+      select last.at, jsonb_build_object(
+          'user', wl.user_json(f.friend_id),
+          'last', wl.msg_json(last),
+          'unread', (select count(*) from wl.messages m
+                     where m.a = least(me, f.friend_id) and m.b = greatest(me, f.friend_id) and m.from_id = f.friend_id
+                       and m.at > coalesce((select read_at from wl.chat_reads where user_id = me and peer_id = f.friend_id), '-infinity'))) j
+      from wl.friends f
+      cross join lateral (
+        select * from wl.messages m where m.a = least(me, f.friend_id) and m.b = greatest(me, f.friend_id) order by m.at desc limit 1
+      ) last
+      where f.user_id = me
+    ) x
+  ), '[]'::jsonb);
+end $$;
+
+/** 안 읽은 메시지 수 (탭 배지) */
+create or replace function public.wl_unread(p_token text) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+begin
+  return to_jsonb((
+    select count(*) from wl.messages m
+    join wl.friends f on f.user_id = me and f.friend_id = m.from_id
+    where (m.a = me or m.b = me) and m.from_id <> me
+      and m.at > coalesce((select read_at from wl.chat_reads r where r.user_id = me and r.peer_id = m.from_id), '-infinity')
+      and m.at > now() - interval '30 days'
+  ));
+end $$;
+
+/**
+ * 대화 불러오기. p_after(ms) 이후 새 메시지만, 또는 p_before(ms) 이전 50개.
+ * 불러오면 읽음으로 표시. peer_read: 상대가 마지막으로 읽은 때 (읽음 표시)
+ */
+create or replace function public.wl_messages(p_token text, p_peer uuid, p_after bigint, p_before bigint) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+  lo uuid := least(me, p_peer);
+  hi uuid := greatest(me, p_peer);
+begin
+  if not wl.is_friend(me, p_peer) then perform wl.err('not_friend'); end if;
+  insert into wl.chat_reads (user_id, peer_id, read_at) values (me, p_peer, now())
+  on conflict (user_id, peer_id) do update set read_at = now();
+  return jsonb_build_object(
+    'messages', coalesce((
+      select jsonb_agg(wl.msg_json(m) order by m.at)
+      from (
+        select * from wl.messages m
+        where m.a = lo and m.b = hi and m.at > now() - interval '30 days'
+          and (p_after is null or m.at > to_timestamp(p_after::double precision / 1000))
+          and (p_before is null or m.at < to_timestamp(p_before::double precision / 1000))
+        order by m.at desc
+        limit 50
+      ) m), '[]'::jsonb),
+    'peer_read', (select (extract(epoch from read_at) * 1000)::bigint from wl.chat_reads where user_id = p_peer and peer_id = me)
+  );
+end $$;
+
+/** 메시지 보내기 (글 1000자까지, 또는 운동·루틴 카드). 친구끼리만. 상대에게 푸시 */
+create or replace function public.wl_send(p_token text, p_peer uuid, p_body text, p_ref jsonb) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+  b text := btrim(coalesce(p_body, ''));
+  m wl.messages;
+  nick text;
+  preview text;
+begin
+  if not wl.is_friend(me, p_peer) then perform wl.err('not_friend'); end if;
+  if length(b) > 1000 or (length(b) = 0 and p_ref is null) then perform wl.err('bad_message'); end if;
+  if p_ref is not null and (jsonb_typeof(p_ref) <> 'object' or length(p_ref::text) > 2000) then perform wl.err('bad_message'); end if;
+  if (select count(*) from wl.messages where from_id = me and at > now() - interval '1 minute') >= 30 then
+    perform wl.err('too_fast');
+  end if;
+  insert into wl.messages (a, b, from_id, body, ref) values (least(me, p_peer), greatest(me, p_peer), me, b, p_ref)
+  returning * into m;
+  insert into wl.chat_reads (user_id, peer_id, read_at) values (me, p_peer, now())
+  on conflict (user_id, peer_id) do update set read_at = now();
+  -- 상대가 알림을 켠 기기가 있으면 푸시
+  if exists (select 1 from wl.push_tokens where user_id = p_peer) then
+    select nickname into nick from wl.users where id = me;
+    preview := case when length(b) > 0 then left(b, 120)
+                    when p_ref ->> 'type' = 'post' then '🏋️ 운동 기록: ' || coalesce(p_ref ->> 'name', '')
+                    when p_ref ->> 'type' = 'routine' then '📋 루틴: ' || coalesce(p_ref ->> 'name', '')
+                    else '새 메시지' end;
+    insert into wl.push_queue (user_id, title, body, data)
+    values (p_peer, nick, preview, jsonb_build_object('type', 'chat', 'peer', me::text));
+    perform wl.kick_push();
+  end if;
+  delete from wl.messages where at < now() - interval '30 days';
+  return wl.msg_json(m);
+end $$;
+
+/** 내가 보낸 메시지 지우기 */
+create or replace function public.wl_delete_message(p_token text, p_id uuid) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+begin
+  delete from wl.messages where id = p_id and from_id = me;
+  return '{}'::jsonb;
+end $$;
+
+/** 이 기기 푸시 알림 켜기/끄기 */
+create or replace function public.wl_set_push(p_token text, p_push text, p_on boolean, p_platform text) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+begin
+  if p_push is null or length(p_push) < 10 or length(p_push) > 4096 then perform wl.err('bad_push'); end if;
+  if p_on then
+    insert into wl.push_tokens (token, user_id, platform, updated_at) values (p_push, me, coalesce(p_platform, 'android'), now())
+    on conflict (token) do update set user_id = me, platform = excluded.platform, updated_at = now();
+    -- 한 계정당 기기 10개까지
+    delete from wl.push_tokens where user_id = me
+      and token not in (select token from wl.push_tokens where user_id = me order by updated_at desc limit 10);
+  else
+    delete from wl.push_tokens where token = p_push;
+  end if;
+  return jsonb_build_object('on', p_on);
 end $$;
 
 -- 내부 도우미는 앱에서 못 부르게

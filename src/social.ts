@@ -21,6 +21,12 @@ interface SocialState {
   programsHash: string | null;
   /** 확인한 마지막 응원 시각 (이후 응원만 알림) */
   cheersSeen?: number;
+  /** 안 읽은 메시지 수 (탭 배지) */
+  unread?: number;
+  /** 메시지 푸시 알림 (없으면 켬) */
+  pushOn?: boolean;
+  /** 서버에 등록한 이 기기의 푸시 토큰 */
+  pushToken?: string | null;
   /** 가입·복구 직후 보여 줄 복구 코드 (확인 누를 때까지 남김) */
   recovery: string | null;
   /** 마지막 동기화 문제 (null = 정상) */
@@ -33,7 +39,7 @@ export const useSocial = create<SocialState>()(
     {
       name: 'workoutlog-social-v1',
       storage: createJSONStorage(() => localStorage),
-      partialize: (s) => ({ token: s.token, me: s.me, posted: s.posted, routinesHash: s.routinesHash, programsHash: s.programsHash, recovery: s.recovery, cheersSeen: s.cheersSeen }),
+      partialize: (s) => ({ token: s.token, me: s.me, posted: s.posted, routinesHash: s.routinesHash, programsHash: s.programsHash, recovery: s.recovery, cheersSeen: s.cheersSeen, pushOn: s.pushOn, pushToken: s.pushToken }),
     },
   ),
 );
@@ -44,7 +50,29 @@ export function signedIn(r: AuthResult) {
 }
 
 export function signOutLocal() {
-  useSocial.setState({ token: null, me: null, posted: {}, routinesHash: null, programsHash: null, recovery: null, syncError: null, cheersSeen: undefined });
+  useSocial.setState({
+    token: null,
+    me: null,
+    posted: {},
+    routinesHash: null,
+    programsHash: null,
+    recovery: null,
+    syncError: null,
+    cheersSeen: undefined,
+    unread: 0,
+    pushToken: null,
+  });
+}
+
+/** 안 읽은 메시지 수 새로 받기 */
+export async function refreshUnread() {
+  if (!socialReady || !useSocial.getState().token) return;
+  try {
+    const n = await call<number>('wl_unread');
+    useSocial.setState({ unread: n });
+  } catch {
+    /* 다음에 */
+  }
 }
 
 /** 로그인이 필요한 호출. 토큰이 만료됐으면 로그아웃 상태로 */
@@ -155,12 +183,24 @@ export function startSocialSync(): () => void {
   const unSocial = useSocial.subscribe((a, b) => {
     if (a.token && a.token !== b.token) soon(0);
   });
-  const onVisible = () => document.visibilityState === 'visible' && soon(500);
+  const onVisible = () => {
+    if (document.visibilityState !== 'visible') return;
+    soon(500);
+    void refreshUnread();
+  };
   const onOnline = () => soon(500);
   document.addEventListener('visibilitychange', onVisible);
   window.addEventListener('online', onOnline);
   soon(1500);
+  // 안 읽은 메시지: 처음, 1분마다 (화면에 보일 때만), 로그인했을 때
+  void refreshUnread();
+  const poll = setInterval(() => document.visibilityState === 'visible' && void refreshUnread(), 60000);
+  const unLogin = useSocial.subscribe((a, b) => {
+    if (a.token && a.token !== b.token) void refreshUnread();
+  });
   return () => {
+    clearInterval(poll);
+    unLogin();
     clearTimeout(t);
     unData();
     unSocial();

@@ -10,6 +10,7 @@ import { fmtRest } from '../lib/util';
 import { exportData, useStore, type DataState } from '../store';
 import { errorText, socialReady } from '../lib/socialApi';
 import { call, signOutLocal, useSocial } from '../social';
+import { disablePush, enablePush, pushAvailable } from '../lib/push';
 import { Avatar, RecoverySheet } from './Friends';
 
 function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
@@ -334,6 +335,7 @@ function AccountSection() {
   const me = useSocial((s) => s.me);
   const recovery = useSocial((s) => s.recovery);
   const share = useStore((s) => s.settings.shareWorkouts ?? true);
+  const pushOn = useSocial((s) => s.pushOn ?? true);
   const update = useStore((s) => s.updateSettings);
   const navigate = useNavigate();
 
@@ -368,6 +370,23 @@ function AccountSection() {
       </p>
       <div className="list">
         <Toggle label="내 운동을 친구에게 공유 (기본값)" on={share} onChange={(v) => update({ shareWorkouts: v })} />
+        {pushAvailable() ? (
+          <Toggle
+            label="메시지 알림"
+            on={pushOn}
+            onChange={async (v) => {
+              useSocial.setState({ pushOn: v });
+              if (!v) return disablePush();
+              if (!(await enablePush(true)))
+                await notify('알림을 켜지 못했어요', '폰 설정 › 앱 › 운동기록 › 알림에서 알림을 허용해 주세요.');
+            }}
+          />
+        ) : (
+          <div className="list-item">
+            <span className="grow">메시지 알림</span>
+            <span className="tiny muted">안드로이드 앱에서 쓸 수 있어요</span>
+          </div>
+        )}
         <button className="list-item" onClick={() => navigate(`/friends/${me.id}`)}>
           <Avatar u={me} size={28} />
           <span className="grow">내 프로필 · 사진</span>
@@ -430,6 +449,7 @@ function AccountSection() {
           onClick={() =>
             run(async () => {
               if (!(await ask({ title: '로그아웃할까요?', message: '운동 기록은 이 폰에 그대로 남아요. 로그아웃하면 친구 탭과 공유가 멈춰요.', ok: '로그아웃' }))) return;
+              await disablePush();
               await call('wl_logout').catch(() => undefined);
               signOutLocal();
             })

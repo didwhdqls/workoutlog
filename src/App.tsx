@@ -8,6 +8,8 @@ import { ActiveTime, ActiveWorkout } from './pages/ActiveWorkout';
 import { ExerciseDetail, Library, VariantDetail } from './pages/Exercises';
 import { History, WorkoutDetail } from './pages/History';
 import { Friends, FriendProfile, PostDetail } from './pages/Friends';
+import { ChatList, ChatRoom } from './pages/Chat';
+import { startPush } from './lib/push';
 import { Home } from './pages/Home';
 import { ProgramEdit, Programs } from './pages/Programs';
 import { RoutineEdit, Routines } from './pages/Routines';
@@ -15,7 +17,7 @@ import { Settings } from './pages/Settings';
 import { Stats } from './pages/Stats';
 import { WorkoutEdit } from './pages/WorkoutEdit';
 import { socialReady } from './lib/socialApi';
-import { startSocialSync } from './social';
+import { startSocialSync, useSocial } from './social';
 import { useStore } from './store';
 
 const TABS: { to: string; label: string; icon: IconName }[] = [
@@ -40,6 +42,9 @@ function Shell() {
 
   // 친구에게 공유하는 운동·루틴을 서버와 맞춤 (로그인했을 때만)
   useEffect(() => startSocialSync(), []);
+  // 메시지 푸시 알림 (안드로이드 앱에서 켜 둔 경우)
+  useEffect(() => startPush(), []);
+  const unread = useSocial((s) => (s.token ? (s.unread ?? 0) : 0));
 
   // 앱 어디든 탭하면 알림음 오디오를 깨워 둠 (폰이 잠시 쉬게 한 오디오도 다시 살림)
   useEffect(() => {
@@ -67,6 +72,8 @@ function Shell() {
         <Route path="/friends" element={<Friends />} />
         <Route path="/friends/:uid" element={<FriendProfile />} />
         <Route path="/friends/:uid/w/:wid" element={<PostDetail />} />
+        <Route path="/chats" element={<ChatList />} />
+        <Route path="/chats/:uid" element={<ChatRoom />} />
         <Route path="*" element={<Home />} />
       </Routes>
 
@@ -97,9 +104,12 @@ function Shell() {
                 to={t.to}
                 end={t.to === '/'}
                 // 프로그램 화면도 '루틴' 탭 안에 있음
-                className={({ isActive }) => (isActive || (t.to === '/routines' && location.pathname.startsWith('/programs')) || (t.to === '/friends' && location.pathname.startsWith('/friends/')) ? 'active' : '')}
+                className={({ isActive }) => (isActive || (t.to === '/routines' && location.pathname.startsWith('/programs')) || (t.to === '/friends' && (location.pathname.startsWith('/friends/') || location.pathname.startsWith('/chats'))) ? 'active' : '')}
               >
-                <Icon name={t.icon} size={23} />
+                <span style={{ position: 'relative', display: 'inline-flex' }}>
+                  <Icon name={t.icon} size={23} />
+                  {t.to === '/friends' && unread > 0 && <span className="badge tab-badge">{unread > 99 ? '99+' : unread}</span>}
+                </span>
                 {t.label}
               </NavLink>
             ))}

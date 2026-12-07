@@ -49,6 +49,22 @@ jobs:
           echo "KEYSTORE_PASSWORD=$PW" >> "$GITHUB_ENV"
           echo "서명 키 확인 완료"
 
+      - name: 푸시 알림 설정 (Firebase)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            if ! python3 -c "import json,sys; d=json.load(open('android/app/google-services.json')); assert any(c['client_info']['android_client_info']['package_name']=='io.github.didwhdqls.workoutlog' for c in d['client'])"; then
+              echo "::error::GOOGLE_SERVICES_JSON 이 올바르지 않거나 패키지 이름(io.github.didwhdqls.workoutlog)이 달라요."
+              exit 1
+            fi
+            echo "VITE_PUSH=1" >> "$GITHUB_ENV"
+            echo "푸시 알림 켜고 빌드"
+          else
+            echo "GOOGLE_SERVICES_JSON 없음: 푸시 알림 없이 빌드"
+          fi
+
       - name: 웹 화면 빌드
         run: |
           npm ci

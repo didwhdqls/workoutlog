@@ -62,6 +62,8 @@ const ERROR_TEXT: Record<string, string> = {
   too_many_friends: '친구는 300명까지예요.',
   too_many_requests: '보낸 친구 요청이 너무 많아요. 수락을 기다리는 요청을 정리해 주세요.',
   too_big: '올릴 내용이 너무 커요.',
+  bad_message: '메시지는 1000자까지예요.',
+  too_fast: '메시지를 너무 빨리 보내고 있어요. 잠시 뒤에 보내 주세요.',
   bad_comment: '댓글은 1~300자예요.',
   bad_image: '이 사진은 쓸 수 없어요. 다른 사진을 골라 주세요.',
   no_post: '친구가 이 운동을 지웠거나 공유를 껐어요.',
@@ -197,4 +199,24 @@ export interface AuthResult {
   token: string;
   user: SUser;
   recovery?: string;
+}
+
+// ─── 메시지 ─────────────────────────────────────────────────
+/** 메시지에 붙이는 카드: 내 공유 운동 또는 공유 루틴 */
+export type MessageRef =
+  | { type: 'post'; user: string; id: string; name: string; sub?: string }
+  | { type: 'routine'; user: string; id: string; name: string; sub?: string };
+
+export interface Message {
+  id: string;
+  from: string;
+  body: string;
+  ref?: MessageRef | null;
+  at: number;
+}
+
+export interface ChatSummary {
+  user: SUser;
+  last: Message;
+  unread: number;
 }

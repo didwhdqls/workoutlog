@@ -250,6 +250,7 @@ export function RecoverySheet({ code }: { code: string }) {
 // ─── 친구 탭 (로그인 후) ─────────────────────────────────────
 function FriendsHome() {
   const me = useSocial((s) => s.me);
+  const unread = useSocial((s) => s.unread ?? 0);
   const syncError = useSocial((s) => s.syncError);
   const shareDefault = useStore((s) => s.settings.shareWorkouts ?? true);
   const [friends, setFriends] = useState<FriendsInfo | null>(cache.friends);
@@ -363,9 +364,15 @@ function FriendsHome() {
     <div className="page">
       <div className="page-head">
         <h1>친구</h1>
-        <button className="btn primary sm" onClick={() => setAdding(true)}>
-          <Icon name="plus" size={16} /> 친구 추가
-        </button>
+        <span className="row" style={{ gap: 6 }}>
+          <Link to="/chats" className="btn soft sm" style={{ position: 'relative' }}>
+            💬 메시지
+            {unread > 0 && <span className="badge tab-badge">{unread > 99 ? '99+' : unread}</span>}
+          </Link>
+          <button className="btn primary sm" onClick={() => setAdding(true)}>
+            <Icon name="plus" size={16} /> 친구 추가
+          </button>
+        </span>
       </div>
 
       <div className="row tiny muted" style={{ gap: 6, margin: '-4px 2px 12px', flexWrap: 'wrap' }}>
@@ -1170,6 +1177,11 @@ export function FriendProfile() {
               <div className="small faint">@{p.user.username}</div>
               {isMe && <div className="tiny muted" style={{ marginTop: 2 }}>친구에게 보이는 내 프로필이에요. 사진을 눌러 바꿔요.</div>}
             </div>
+            {!isMe && (
+              <Link to={`/chats/${p.user.id}`} className="btn soft sm" style={{ flex: 'none' }}>
+                💬 메시지
+              </Link>
+            )}
           </div>
 
           <div className="section-title">공유한 루틴</div>
