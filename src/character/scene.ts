@@ -163,8 +163,8 @@ const POSES: Record<PoseKey, () => Pose> = (() => {
   const scArms = () => (sc ??= { 1: ikArm(1, [0.1, 1.08, 0.66], [1, -0.4, -0.6], SC_LEAN), [-1]: ikArm(-1, [-0.03, 1.1, 0.68], [-1, -0.1, 0.5], SC_LEAN) });
   const P: Record<PoseKey, Pose> = {
     relax: { arm: sym([0, 0, 0.2], [0, 0, 0]), leg: legSym([0, 0, 0.03], [0, 0, 0]), turn: 0, lean: 0, head: 0, wide: 0, boost: {} },
-    // 라인업: 차렷에서 팔을 살짝 벌리고 광배를 펼침
-    lu: { arm: sym([0.02, 0, 0.42], [-0.22, 0, 0]), leg: legSym([0, 0, 0.09], [0.02, 0, 0]), turn: 0, lean: -0.02, head: -0.02, wide: 0.07, boost: { lats: 0.3, quads: 0.15, abs: 0.1 } },
+    // 라인업: 가슴을 펴고 광배를 활짝 펼쳐 팔이 몸에서 뜨게, 다리에도 힘
+    lu: { arm: sym([-0.08, -0.35, 0.72], [-0.38, 0, 0.12]), leg: legSym([0, 0, 0.15], [0.04, 0, 0]), turn: 0, lean: -0.08, head: -0.06, wide: 0.17, boost: { lats: 0.65, delts: 0.25, chest: 0.2, quads: 0.35, abs: 0.25, calves: 0.15 } },
     fdb: { arm: sym([0.05, PI / 2, 1.6], [-1.72, 0, 0]), leg: legSym([0, 0, 0.11], [0.05, 0, 0]), turn: 0, lean: -0.03, head: -0.06, wide: 0.03, boost: { biceps: 0.45, delts: 0.25, abs: 0.2, quads: 0.2, lats: 0.15 } },
     fls: { arm: sym([-0.42, 0, 1.0], [-0.1, 0, -2.1]), leg: legSym([0, 0, 0.11], [0.05, 0, 0]), turn: 0, lean: -0.03, head: -0.04, wide: 0.1, boost: { lats: 0.7, chest: 0.15, quads: 0.2 } },
     sc: {
@@ -568,7 +568,7 @@ function makeRig(init: RigInit): Rig {
   let dirty = false;
   const tick = (dt: number, now: number) => {
     if (pending && now >= pending.at) { pose = pending.k; pending = null; }
-    const strain = pose !== 'relax' && pose !== 'lu';
+    const strain = pose !== 'relax';
     if (strain !== facePosing) { facePosing = strain; buildFace(); }
     const P = POSES[pose]();
     const k = reduce ? 1 : Math.min(1, dt * 6);
