@@ -799,8 +799,9 @@ end $$;
 
 create or replace function wl.msg_json(m wl.messages) returns jsonb
 language sql stable as $$
+  -- ms는 내림 (반올림하면 '이전 메시지' 불러올 때 경계 메시지가 한 번 더 옴)
   select jsonb_build_object('id', m.id, 'from', m.from_id, 'body', m.body, 'ref', m.ref,
-                            'at', (extract(epoch from m.at) * 1000)::bigint)
+                            'at', floor(extract(epoch from m.at) * 1000)::bigint)
 $$;
 
 /** 대화 목록: 친구와의 마지막 메시지, 안 읽은 수 (최근 30일) */
