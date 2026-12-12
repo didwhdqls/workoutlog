@@ -214,7 +214,17 @@ export function Settings() {
         ))}
       </div>
 
-      {socialReady && <AccountSection />}
+      {socialReady && (
+        <>
+          <div className="section-title">친구 · 계정</div>
+          <div className="list">
+            <button className="list-item" onClick={() => navigate('/profile')}>
+              <span className="grow">계정 설정은 프로필 탭으로 옮겼어요</span>
+              <Icon name="chevron" size={18} />
+            </button>
+          </div>
+        </>
+      )}
 
       <div className="section-title">데이터</div>
       <p className="tiny faint" style={{ margin: '-2px 2px 8px' }}>
@@ -330,8 +340,8 @@ export function Settings() {
   );
 }
 
-/** 친구 기능 계정: 공유 기본값, 닉네임·비밀번호, 복구 코드, 로그아웃·탈퇴 */
-function AccountSection() {
+/** 친구 기능 계정: 공유 기본값, 닉네임·비밀번호, 복구 코드, 로그아웃·탈퇴 (프로필 탭에 있음) */
+export function AccountSection() {
   const me = useSocial((s) => s.me);
   const recovery = useSocial((s) => s.recovery);
   const share = useStore((s) => s.settings.shareWorkouts ?? true);

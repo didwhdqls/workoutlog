@@ -8,6 +8,8 @@ import { errorText, rpc, socialReady, type AuthResult, type CheerNote, type Comm
 import { planProgramImport, planRoutineImport } from '../lib/socialImport';
 import { imageToAvatar, putAvatar, useAvatarSrc } from '../lib/avatar';
 import { GoalSheet, GoalTag } from '../components/Goal';
+import { CharacterStage } from './Profile';
+import { sanitizeLook } from '../character/types';
 import { ActionSheet } from '../components/Sheet';
 import { dayLabel as slotLabel, weeksOf } from '../lib/program';
 import { fmtDurationLong, fmtTime } from '../lib/util';
@@ -1204,6 +1206,18 @@ export function FriendProfile() {
               </Link>
             )}
           </div>
+
+          {p.character && (
+            <>
+              <div className="section-title">{isMe ? '내 캐릭터' : `${p.user.nickname}님의 캐릭터`}</div>
+              <CharacterStage
+                look={sanitizeLook(p.character.look)}
+                levels={p.character.lv ?? {}}
+                pump={p.character.day === dayKey(Date.now()) ? (p.character.pump ?? []) : []}
+                height={320}
+              />
+            </>
+          )}
 
           <div className="section-title">공유한 루틴</div>
           {p.routines.length === 0 && <div className="small faint" style={{ margin: '0 2px' }}>공유한 루틴이 없어요.</div>}

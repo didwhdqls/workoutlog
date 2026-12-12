@@ -20,6 +20,7 @@ import { useMaps, useStore } from '../store';
 import { GRIP_LABEL, SET_TAG_TAG, type Workout, type WorkoutPlan } from '../types';
 import { PlanSheet } from '../components/PlanSheet';
 import { sortPlans } from '../lib/plans';
+import { Stats } from './Stats';
 
 export function WorkoutCard({ w }: { w: Workout }) {
   const maps = useMaps();
@@ -241,7 +242,53 @@ export function History() {
           onClose={() => setBackdating(false)}
         />
       )}
-      {shown.map((w) => (
+      {shown.length > 0 && (
+        <Link to={`/history/list?${picked ? `d=${picked}` : `m=${cursor.y}-${String(cursor.m + 1).padStart(2, '0')}`}`} className="card row" style={{ gap: 10 }}>
+          <span className="grow" style={{ minWidth: 0 }}>
+            <span style={{ display: 'block', fontWeight: 700 }}>
+              {picked ? '이 날' : `${cursor.m + 1}월`} 운동 {shown.length}개
+            </span>
+            <span className="tiny muted ellipsis" style={{ display: 'block' }}>
+              {shown.slice(0, 4).map((w) => w.name).join(' · ')}
+              {shown.length > 4 && ` 외 ${shown.length - 4}개`}
+            </span>
+          </span>
+          <span className="small" style={{ color: 'var(--accent)', fontWeight: 700, flex: 'none' }}>
+            기록 상세 보기
+          </span>
+          <Icon name="chevron" size={16} />
+        </Link>
+      )}
+
+      <Stats embedded />
+    </div>
+  );
+}
+
+/** 기록 상세 보기: 고른 날(?d=) 또는 달(?m=YYYY-MM)의 운동 목록 */
+export function HistoryList() {
+  const workouts = useStore((s) => s.workouts);
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const d = params.get('d');
+  const m = params.get('m');
+  const dd = d ? parseDayKey(d) : null;
+  const list = workouts.filter((w) => (d ? dayKey(w.startedAt) === d : m ? dayKey(w.startedAt).startsWith(m) : true));
+  const [y, mo] = (m ?? '').split('-').map(Number);
+  const title = dd ? `${dd.getMonth() + 1}월 ${dd.getDate()}일 운동` : m ? `${y}년 ${mo}월 운동` : '운동 기록';
+  return (
+    <div className="page">
+      <div className="page-head">
+        <button className="icon-btn" onClick={() => navigate(-1)} aria-label="뒤로">
+          <Icon name="back" />
+        </button>
+        <h1 className="small">{title}</h1>
+        <span className="small muted" style={{ marginLeft: 'auto' }}>
+          {list.length}개
+        </span>
+      </div>
+      {list.length === 0 && <div className="empty">기록이 없어요.</div>}
+      {list.map((w) => (
         <WorkoutCard key={w.id} w={w} />
       ))}
     </div>

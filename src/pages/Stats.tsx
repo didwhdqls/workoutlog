@@ -32,7 +32,8 @@ const MAIN_GROUPS: MuscleGroup[] = ['chest', 'back', 'shoulders', 'legs', 'arms'
 type Metric = 'volume' | 'sets' | 'workouts' | 'time';
 const METRIC_LABEL: Record<Metric, string> = { volume: '볼륨', sets: '세트', workouts: '운동 횟수', time: '운동 시간' };
 
-export function Stats() {
+/** 기록 탭 아래에 넣을 때는 embedded (페이지 틀·제목 없이 '통계' 구역으로) */
+export function Stats({ embedded = false }: { embedded?: boolean }) {
   const workouts = useStore((s) => s.workouts);
   const weekStartDay = useStore((s) => s.settings.weekStart ?? 1);
   const maps = useMaps();
@@ -98,10 +99,14 @@ export function Stats() {
 
   if (workouts.length === 0) {
     return (
-      <div className="page">
-        <div className="page-head">
-          <h1>통계</h1>
-        </div>
+      <div className={embedded ? undefined : 'page'}>
+        {embedded ? (
+          <div className="section-title">통계</div>
+        ) : (
+          <div className="page-head">
+            <h1>통계</h1>
+          </div>
+        )}
         <div className="empty">운동을 기록하면 주간·월간 볼륨과 부위별 세트 수가 여기에 쌓여요.</div>
         <BodyLogSection />
       </div>
@@ -123,10 +128,14 @@ export function Stats() {
   };
 
   return (
-    <div className="page">
-      <div className="page-head">
-        <h1>통계</h1>
-      </div>
+    <div className={embedded ? undefined : 'page'}>
+      {embedded ? (
+        <div className="section-title">통계</div>
+      ) : (
+        <div className="page-head">
+          <h1>통계</h1>
+        </div>
+      )}
 
       <div className="seg" style={{ marginBottom: 10 }}>
         <button className={period === 'week' ? 'on' : ''} onClick={() => setPeriod('week')}>

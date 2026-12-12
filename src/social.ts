@@ -4,6 +4,9 @@ import { latestBodyweight } from './lib/stats';
 import { rpc, socialReady, SocialError, type AuthResult, type SUser } from './lib/socialApi';
 import { hashOf, postData, programData, routineData, SHARE_DAYS, workoutShared } from './lib/socialData';
 import { useStore } from './store';
+import { characterLevels } from './lib/characterLevels';
+import { DEFAULT_LOOK, type CharacterShare } from './character/types';
+import { dayKey } from './lib/calendar';
 import { setAvatarFetcher } from './lib/avatar';
 
 /**
@@ -19,6 +22,8 @@ interface SocialState {
   routinesHash: string | null;
   /** 서버에 올린 공유 프로그램 목록 해시 */
   programsHash: string | null;
+  /** 서버에 올린 캐릭터 해시 */
+  characterHash?: string | null;
   /** 확인한 마지막 응원 시각 (이후 응원만 알림) */
   cheersSeen?: number;
   /** 안 읽은 메시지 수 (탭 배지) */
@@ -39,13 +44,13 @@ export const useSocial = create<SocialState>()(
     {
       name: 'workoutlog-social-v1',
       storage: createJSONStorage(() => localStorage),
-      partialize: (s) => ({ token: s.token, me: s.me, posted: s.posted, routinesHash: s.routinesHash, programsHash: s.programsHash, recovery: s.recovery, cheersSeen: s.cheersSeen, pushOn: s.pushOn, pushToken: s.pushToken }),
+      partialize: (s) => ({ token: s.token, me: s.me, posted: s.posted, routinesHash: s.routinesHash, programsHash: s.programsHash, characterHash: s.characterHash, recovery: s.recovery, cheersSeen: s.cheersSeen, pushOn: s.pushOn, pushToken: s.pushToken }),
     },
   ),
 );
 
 export function signedIn(r: AuthResult) {
-  useSocial.setState({ token: r.token, me: r.user, posted: {}, routinesHash: null, programsHash: null, recovery: r.recovery ?? null, syncError: null, cheersSeen: undefined });
+  useSocial.setState({ token: r.token, me: r.user, posted: {}, routinesHash: null, programsHash: null, characterHash: null, recovery: r.recovery ?? null, syncError: null, cheersSeen: undefined });
   void syncSocial();
 }
 
@@ -56,6 +61,7 @@ export function signOutLocal() {
     posted: {},
     routinesHash: null,
     programsHash: null,
+    characterHash: null,
     recovery: null,
     syncError: null,
     cheersSeen: undefined,
@@ -166,6 +172,15 @@ async function syncOnce() {
   if (ph !== s.programsHash) {
     await call('wl_sync_programs', { p_items: programs });
     useSocial.setState({ programsHash: ph });
+  }
+
+  // 캐릭터 (꾸미기 + 최근 7일 근육 단계 + 오늘 펌핑)
+  const lv = characterLevels(d.workouts, ex);
+  const share: CharacterShare = { look: d.settings.character ?? DEFAULT_LOOK, lv: lv.levels, pump: lv.pump, day: dayKey(Date.now()) };
+  const chh = hashOf(share);
+  if (chh !== s.characterHash) {
+    await call('wl_set_character', { p_data: share });
+    useSocial.setState({ characterHash: chh });
   }
 }
 

@@ -45,6 +45,8 @@ alter table wl.users add column if not exists avatar text;
 alter table wl.users add column if not exists avatar_at timestamptz;
 -- 목표 (친구에게 보이는 가벼운 표시): {k: bulk|leanbulk|cut|maintain|strength|other, t: 기타 직접 입력, n: 한 줄 메모}
 alter table wl.users add column if not exists goal jsonb;
+-- 캐릭터 (꾸미기 + 부위별 근육 단계 + 오늘 펌핑 부위). 친구 프로필에서 보여 줌
+alter table wl.users add column if not exists character jsonb;
 
 create table if not exists wl.sessions (
   token_hash text primary key,
@@ -610,6 +612,7 @@ begin
       select jsonb_agg(jsonb_build_object('id', r.routine_id, 'data', r.data, 'updated_at', (extract(epoch from r.updated_at) * 1000)::bigint) order by r.pos)
       from wl.routines r where r.user_id = p_user
     ), '[]'::jsonb),
+    'character', (select character from wl.users where id = p_user),
     'programs', coalesce((
       select jsonb_agg(jsonb_build_object('id', x.program_id, 'data', x.data, 'updated_at', (extract(epoch from x.updated_at) * 1000)::bigint) order by x.pos)
       from wl.programs x where x.user_id = p_user
@@ -957,6 +960,17 @@ begin
     't', case when p_goal = 'other' then t end,
     'n', nullif(n, ''))) where id = me;
   return wl.user_json(me);
+end $$;
+
+/** 내 캐릭터 올리기 (꾸미기·근육 단계·펌핑, 작은 JSON) */
+create or replace function public.wl_set_character(p_token text, p_data jsonb) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+begin
+  if p_data is not null and (jsonb_typeof(p_data) <> 'object' or length(p_data::text) > 3000) then perform wl.err('too_big'); end if;
+  update wl.users set character = p_data where id = me;
+  return '{}'::jsonb;
 end $$;
 
 -- 내부 도우미는 앱에서 못 부르게

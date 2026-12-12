@@ -6,7 +6,8 @@ import { RestTimer } from './components/RestTimer';
 import { unlockAudio } from './lib/sound';
 import { ActiveTime, ActiveWorkout } from './pages/ActiveWorkout';
 import { ExerciseDetail, Library, VariantDetail } from './pages/Exercises';
-import { History, WorkoutDetail } from './pages/History';
+import { History, HistoryList, WorkoutDetail } from './pages/History';
+import { Profile } from './pages/Profile';
 import { Friends, FriendProfile, PostDetail } from './pages/Friends';
 import { ChatList, ChatRoom } from './pages/Chat';
 import { startPush } from './lib/push';
@@ -16,7 +17,6 @@ import { Home } from './pages/Home';
 import { ProgramEdit, Programs } from './pages/Programs';
 import { RoutineEdit, Routines } from './pages/Routines';
 import { Settings } from './pages/Settings';
-import { Stats } from './pages/Stats';
 import { WorkoutEdit } from './pages/WorkoutEdit';
 import { socialReady } from './lib/socialApi';
 import { startSocialSync, useSocial } from './social';
@@ -27,8 +27,8 @@ const TABS: { to: string; label: string; icon: IconName }[] = [
   { to: '/routines', label: '루틴', icon: 'list' },
   { to: '/exercises', label: '운동', icon: 'dumbbell' },
   { to: '/history', label: '기록', icon: 'calendar' },
-  { to: '/stats', label: '통계', icon: 'chart' },
   ...(socialReady ? [{ to: '/friends', label: '친구', icon: 'users' as const }] : []),
+  { to: '/profile', label: '프로필', icon: 'user' },
 ];
 
 function Shell() {
@@ -86,9 +86,11 @@ function Shell() {
         <Route path="/exercises/:id" element={<ExerciseDetail />} />
         <Route path="/exercises/:id/v/:vid" element={<VariantDetail />} />
         <Route path="/history" element={<History />} />
+        <Route path="/history/list" element={<HistoryList />} />
         <Route path="/history/:id" element={<WorkoutDetail />} />
         <Route path="/history/:id/edit" element={<WorkoutEdit />} />
-        <Route path="/stats" element={<Stats />} />
+        <Route path="/stats" element={<History />} />
+        <Route path="/profile" element={<Profile />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/friends" element={<Friends />} />
         <Route path="/friends/:uid" element={<FriendProfile />} />
@@ -125,7 +127,7 @@ function Shell() {
                 to={t.to}
                 end={t.to === '/'}
                 // 프로그램 화면도 '루틴' 탭 안에 있음
-                className={({ isActive }) => (isActive || (t.to === '/routines' && location.pathname.startsWith('/programs')) || (t.to === '/friends' && (location.pathname.startsWith('/friends/') || location.pathname.startsWith('/chats'))) ? 'active' : '')}
+                className={({ isActive }) => (isActive || (t.to === '/routines' && location.pathname.startsWith('/programs')) || (t.to === '/history' && location.pathname === '/stats') || (t.to === '/friends' && (location.pathname.startsWith('/friends/') || location.pathname.startsWith('/chats'))) ? 'active' : '')}
               >
                 <span style={{ position: 'relative', display: 'inline-flex' }}>
                   <Icon name={t.icon} size={23} />

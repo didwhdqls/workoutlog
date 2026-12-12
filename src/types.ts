@@ -338,6 +338,8 @@ export interface Settings {
   weekStart: 0 | 1;
   /** 친구에게 내 운동 공유 기본값 (없으면 켬). 운동마다 따로 바꿀 수 있음 */
   shareWorkouts?: boolean;
+  /** 프로필 캐릭터 꾸미기 (없으면 기본) */
+  character?: import('./character/types').Look;
 }
 
 export interface RestTimer {

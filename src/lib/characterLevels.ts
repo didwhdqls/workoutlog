@@ -1,0 +1,84 @@
+import type { Exercise, Workout } from '../types';
+import type { SubMuscle } from '../data/muscles';
+import { exerciseLoad } from './fatigue';
+import { countSets } from './stats';
+import { dayKey } from './calendar';
+import { PARTS, WEEKLY_TARGET, MAX_WEEKS, type Levels, type Part } from '../character/types';
+
+/** 세부 부위 → 캐릭터 부위 */
+const PART_OF: Record<SubMuscle, Part> = {
+  chest: 'chest',
+  'upper-chest': 'chest',
+  lats: 'lats',
+  'mid-back': 'lats',
+  'lower-back': 'lats',
+  traps: 'lats',
+  'front-delt': 'delts',
+  'side-delt': 'delts',
+  'rear-delt': 'delts',
+  quads: 'quads',
+  adductors: 'quads',
+  hamstrings: 'hamstrings',
+  glutes: 'glutes',
+  calves: 'calves',
+  biceps: 'biceps',
+  triceps: 'triceps',
+  forearms: 'forearms',
+  abs: 'abs',
+};
+
+const WEEK = 7 * 864e5;
+/** 한 주를 통째로 쉬면 줄어드는 만큼 (주 단위) */
+const REST_LOSS = 0.5;
+/** 계산에 넣는 지난 주 수 */
+const LOOKBACK = 16;
+
+/**
+ * 캐릭터 근육 성장 (부위별 0~4주).
+ * 오늘부터 거꾸로 7일씩 끊어서, 오래된 주부터 차례로:
+ *  - 그 주에 목표 볼륨을 채우면 +1주, 일부만 하면 한 만큼 (예: 목표의 절반 → +0.5주)
+ *  - 한 주 동안 그 부위를 아예 안 하면 −0.5주 (조금씩 줄어듦)
+ * 4주를 쌓으면 최대. 세트 수는 주동근 1세트, 보조로 쓴 부위 0.5세트로 셈.
+ * levels: 캐릭터에 넘기는 0~3 (성장 주 수 × 0.75), pump: 오늘 운동한 부위.
+ */
+export function characterLevels(workouts: Workout[], ex: Map<string, Exercise>, now = Date.now()) {
+  const today = dayKey(now);
+  // weeks[i] = 지금부터 i주 전 (0 = 최근 7일)
+  const weeks = Array.from({ length: LOOKBACK }, () => Object.fromEntries(PARTS.map(([k]) => [k, 0])) as Record<Part, number>);
+  const pump = new Set<Part>();
+  let first = Infinity;
+  for (const w of workouts) {
+    const t = w.endedAt ?? w.startedAt;
+    if (t > now) continue;
+    first = Math.min(first, t);
+    const i = Math.floor((now - t) / WEEK);
+    if (i >= LOOKBACK) continue;
+    for (const e of w.exercises) {
+      const n = countSets(e.sets);
+      if (!n) continue;
+      for (const [sub, amount] of exerciseLoad(ex.get(e.exerciseId))) {
+        const part = PART_OF[sub];
+        if (!part) continue;
+        weeks[i][part] += n * amount;
+        if (dayKey(t) === today) pump.add(part);
+      }
+    }
+  }
+  // 앱을 쓰기 시작하기 전 주는 '쉰 주'로 치지 않음
+  const startIdx = Math.min(LOOKBACK - 1, Math.floor((now - first) / WEEK));
+  const growth = Object.fromEntries(PARTS.map(([k]) => [k, 0])) as Record<Part, number>;
+  for (const [k] of PARTS) {
+    let g = 0;
+    for (let i = startIdx; i >= 0; i--) {
+      const s = weeks[i][k];
+      if (s <= 0) g -= REST_LOSS;
+      else g += Math.min(1, s / WEEKLY_TARGET[k]);
+      g = Math.max(0, Math.min(MAX_WEEKS, g));
+    }
+    growth[k] = Math.round(g * 100) / 100;
+  }
+  const levels: Levels = {};
+  for (const [k] of PARTS) levels[k] = (growth[k] / MAX_WEEKS) * 3;
+  const weekSets = Object.fromEntries(PARTS.map(([k]) => [k, Math.round(weeks[0][k] * 10) / 10])) as Record<Part, number>;
+  return { levels, growth, weekSets, pump: [...pump] };
+}

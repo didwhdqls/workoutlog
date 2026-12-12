@@ -198,6 +198,8 @@ export interface Profile {
   posts: Post[];
   routines: { id: string; data: RoutineData; updated_at: number }[];
   programs?: { id: string; data: ProgramData; updated_at: number }[];
+  /** 친구 캐릭터 (아직 안 올렸으면 null) */
+  character?: import('../character/types').CharacterShare | null;
 }
 
 export interface CheerNote {
