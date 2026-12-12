@@ -1778,3 +1778,17 @@ input.body-in {
   bottom: calc(var(--tabbar-h) + var(--safe-b) + 8px);
   z-index: 15;
 }
+
+/* 운동 예약 */
+.cal .day.planned,
+.week-strip .wd.planned {
+  outline: 1.5px dashed var(--accent);
+  outline-offset: -1.5px;
+  color: var(--accent);
+}
+.cal-key.planned {
+  border: 1.5px dashed var(--accent);
+}
+.plan-card {
+  box-shadow: inset 0 0 0 1.5px var(--accent-soft);
+}

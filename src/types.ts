@@ -187,6 +187,22 @@ export interface Workout {
   programSlot?: { programId: string; idx: number };
   /** 친구에게 공유할지 (없으면 설정의 기본값) */
   share?: boolean;
+  /** 예약해 둔 운동으로 시작했으면 그 예약 id (끝내면 예약이 지워짐) */
+  planId?: string;
+}
+
+/** 운동 예약: 그날 할 루틴 (프로그램과 별도) */
+export interface WorkoutPlan {
+  id: string;
+  /** 'YYYY-MM-DD' */
+  date: string;
+  routineId: string;
+  /** 'HH:MM' (없으면 시간 미정) */
+  time?: string;
+  /** 시간에 폰 알림 (안드로이드 앱) */
+  notify?: boolean;
+  note?: string;
+  createdAt: number;
 }
 
 /** 1–5 점. 없으면 체크 안 함 */

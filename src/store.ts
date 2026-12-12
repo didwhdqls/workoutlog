@@ -27,6 +27,7 @@ import type {
   WorkoutExercise,
   WorkoutReview,
   WeightUnit,
+  WorkoutPlan,
 } from './types';
 
 export interface DataState {
@@ -40,6 +41,8 @@ export interface DataState {
   bodyLogs: BodyLog[];
   /** 끝난 프로그램 사이클. 최신순 */
   programCycles: ProgramCycleResult[];
+  /** 운동 예약 (날짜순 아님) */
+  plans: WorkoutPlan[];
   /** 완료된 운동. 최신순 */
   workouts: Workout[];
   active: Workout | null;
@@ -76,7 +79,10 @@ interface Actions {
   settleProgram: () => void;
   // 진행 중 운동
   /** at: 지난 날짜로 기록할 때 시작·끝 시각. 없으면 지금부터 타이머 */
-  startWorkout: (opts?: { routineId?: string; copyOf?: string; at?: { startedAt: number; endedAt: number } }) => void;
+  startWorkout: (opts?: { routineId?: string; copyOf?: string; planId?: string; at?: { startedAt: number; endedAt: number } }) => void;
+  // 운동 예약
+  savePlan: (p: WorkoutPlan) => void;
+  deletePlan: (id: string) => void;
   /** 진행 중 운동의 날짜·시간 바꾸기. endedAt이 null이면 '지금 하는 중'(타이머) */
   setActiveTime: (startedAt: number, endedAt: number | null) => void;
   setActiveGym: (gymId: string | null) => void;
@@ -145,6 +151,7 @@ function initialState(): DataState {
     programs: [],
     bodyLogs: [],
     programCycles: [],
+    plans: [],
     workouts: [],
     active: null,
     rest: null,
@@ -266,6 +273,7 @@ export const useStore = create<Store>()(
             s.routines = s.routines.filter((r) => r.id !== id);
             // 프로그램에서 이 루틴을 쓰던 칸은 휴식으로
             for (const p of s.programs ?? []) p.days = p.days.map((d) => (d === id ? null : d));
+            s.plans = (s.plans ?? []).filter((p) => p.routineId !== id);
           }),
         // ── 체성분 ──
         saveBodyLog: (b) =>
@@ -361,6 +369,7 @@ export const useStore = create<Store>()(
               exercises: [],
             };
             if (opts.at) w.endedAt = opts.at.endedAt;
+            if (opts.planId) w.planId = opts.planId;
             // 먼저 넣어 두어야 아래에서 기구·이전 기록을 고를 때 날짜 기준이 맞음
             s.active = w;
             // 체중은 지난번 기록 값을 미리 채워 둠 (운동 화면에서 바로 고칠 수 있음)
@@ -620,9 +629,23 @@ export const useStore = create<Store>()(
             s.active = null;
             s.rest = null;
             if (done.gymId) s.settings.lastGymId = done.gymId;
+            // 예약한 운동을 했으면 예약을 지움 (예약으로 시작했거나, 그날 같은 루틴을 했으면)
+            const dk = dayKey(done.startedAt);
+            s.plans = (s.plans ?? []).filter((p) => p.id !== done.planId && !(p.date === dk && done.routineId && p.routineId === done.routineId));
           });
           return done.id;
         },
+        savePlan: (p) =>
+          set((s) => {
+            if (!s.plans) s.plans = [];
+            const i = s.plans.findIndex((x) => x.id === p.id);
+            if (i >= 0) s.plans[i] = p;
+            else s.plans.push(p);
+          }),
+        deletePlan: (id) =>
+          set((s) => {
+            s.plans = (s.plans ?? []).filter((p) => p.id !== id);
+          }),
         discardWorkout: () =>
           set((s) => {
             s.active = null;
@@ -721,6 +744,7 @@ export const useStore = create<Store>()(
         programs: s.programs,
         bodyLogs: s.bodyLogs,
         programCycles: s.programCycles,
+        plans: s.plans,
         workouts: s.workouts,
         active: s.active,
         rest: s.rest,
@@ -749,6 +773,7 @@ export function exportData(): string {
     programs: s.programs,
     bodyLogs: s.bodyLogs,
     programCycles: s.programCycles,
+    plans: s.plans,
     workouts: s.workouts,
     active: s.active,
     rest: null,

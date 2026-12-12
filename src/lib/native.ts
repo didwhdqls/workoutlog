@@ -105,3 +105,54 @@ export async function saveBackupNative(fileName: string, json: string): Promise<
   await Share.share({ title: '운동기록 백업', files: [res.uri], dialogTitle: '백업 파일 저장·보내기' });
   return true;
 }
+
+// ─── 운동 예약 알림 ─────────────────────────────────────────
+// 시간과 '알림 받기'를 정한 예약만 그 시각에 폰 알림. 예약이 바뀔 때마다 통째로 다시 맞춤.
+const PLAN_BASE = 9_000_000;
+const PLAN_CHANNEL = 'workout-plan';
+let planReady: Promise<boolean> | null = null;
+
+function planId(id: string) {
+  let h = 0;
+  for (const c of id) h = (h * 31 + c.charCodeAt(0)) | 0;
+  return PLAN_BASE + (Math.abs(h) % 900_000);
+}
+
+export async function syncPlanNotifications(items: { id: string; at: number; title: string; body: string }[]) {
+  if (!isNative()) return;
+  try {
+    // 예전에 예약해 둔 예약 알림은 모두 지우고 다시
+    const pending = await LocalNotifications.getPending();
+    const old = pending.notifications.filter((n) => n.id >= PLAN_BASE && n.id < PLAN_BASE + 1_000_000);
+    if (old.length) await LocalNotifications.cancel({ notifications: old.map((n) => ({ id: n.id })) });
+    const future = items.filter((x) => x.at > Date.now() + 5000);
+    if (!future.length) return;
+    if (!(await prepare())) return;
+    if (!planReady)
+      planReady = LocalNotifications.createChannel({
+        id: PLAN_CHANNEL,
+        name: '운동 예약 알림',
+        description: '예약한 운동 시간에 알려요',
+        importance: 4,
+        visibility: 1,
+        vibration: true,
+      }).then(
+        () => true,
+        () => false,
+      );
+    await planReady;
+    await LocalNotifications.schedule({
+      notifications: future.slice(0, 50).map((x) => ({
+        id: planId(x.id),
+        title: x.title,
+        body: x.body,
+        channelId: PLAN_CHANNEL,
+        smallIcon: 'ic_stat_rest',
+        schedule: { at: new Date(x.at), allowWhileIdle: true },
+        autoCancel: true,
+      })),
+    });
+  } catch {
+    /* 알림 권한 없음 등 */
+  }
+}

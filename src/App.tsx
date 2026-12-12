@@ -10,6 +10,8 @@ import { History, WorkoutDetail } from './pages/History';
 import { Friends, FriendProfile, PostDetail } from './pages/Friends';
 import { ChatList, ChatRoom } from './pages/Chat';
 import { startPush } from './lib/push';
+import { syncPlanNotifications } from './lib/native';
+import { planAt } from './lib/plans';
 import { Home } from './pages/Home';
 import { ProgramEdit, Programs } from './pages/Programs';
 import { RoutineEdit, Routines } from './pages/Routines';
@@ -44,6 +46,25 @@ function Shell() {
   useEffect(() => startSocialSync(), []);
   // 메시지 푸시 알림 (안드로이드 앱에서 켜 둔 경우)
   useEffect(() => startPush(), []);
+  // 운동 예약 알림: 예약·루틴 이름이 바뀌면 폰 알림을 다시 맞춤 (안드로이드 앱)
+  const plans = useStore((s) => s.plans);
+  const routines = useStore((s) => s.routines);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const names = new Map(routines.map((r) => [r.id, r.name]));
+      void syncPlanNotifications(
+        (plans ?? [])
+          .filter((p) => p.time && p.notify)
+          .map((p) => ({
+            id: p.id,
+            at: planAt(p),
+            title: '운동할 시간이에요 💪',
+            body: `${names.get(p.routineId) ?? '예약한 운동'}${p.note ? ` · ${p.note}` : ''}`,
+          })),
+      );
+    }, 1000);
+    return () => clearTimeout(t);
+  }, [plans, routines]);
   const unread = useSocial((s) => (s.token ? (s.unread ?? 0) : 0));
 
   // 앱 어디든 탭하면 알림음 오디오를 깨워 둠 (폰이 잠시 쉬게 한 오디오도 다시 살림)

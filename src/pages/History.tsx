@@ -17,7 +17,9 @@ import { findPRs, fmtVolume, latestBodyweight, workoutSetCount, workoutVolumeKg 
 import { dayKey, dayLabel, parseDayKey, workoutsByDay } from '../lib/calendar';
 import { fmtDate, fmtDurationLong, fmtSet, fmtTime, variantName } from '../lib/util';
 import { useMaps, useStore } from '../store';
-import { GRIP_LABEL, SET_TAG_TAG, type Workout } from '../types';
+import { GRIP_LABEL, SET_TAG_TAG, type Workout, type WorkoutPlan } from '../types';
+import { PlanSheet } from '../components/PlanSheet';
+import { sortPlans } from '../lib/plans';
 
 export function WorkoutCard({ w }: { w: Workout }) {
   const maps = useMaps();
@@ -83,6 +85,8 @@ export function History() {
 
   const byDay = useMemo(() => workoutsByDay(workouts, maps.ex), [workouts, maps.ex]);
   const routines = useStore((s) => s.routines);
+  const plans = useStore((s) => s.plans ?? []);
+  const [planEdit, setPlanEdit] = useState<WorkoutPlan | 'new' | null>(null);
   const routineMap = useMemo(() => new Map(routines.map((r) => [r.id, r])), [routines]);
   const inMonth = useMemo(
     () =>
@@ -139,19 +143,21 @@ export function History() {
           {Array.from({ length: count }, (_, i) => i + 1).map((d) => {
             const k = dayKey(new Date(cursor.y, cursor.m, d).getTime());
             const info = byDay.get(k);
-            const cls = ['day', info && 'has', k === todayKey && 'today', k === picked && 'picked', k === activeKey && 'live']
+            const dayPlans = k >= todayKey ? plans.filter((p) => p.date === k) : [];
+            const planName = dayPlans.length ? routineMap.get(dayPlans[0].routineId)?.name ?? '예약' : '';
+            const cls = ['day', info && 'has', !info && dayPlans.length > 0 && 'planned', k === todayKey && 'today', k === picked && 'picked', k === activeKey && 'live']
               .filter(Boolean)
               .join(' ');
             return (
               <button
                 key={d}
                 className={cls}
-                disabled={!info && k > todayKey}
                 onClick={() => setParams(k === picked ? {} : { d: k }, { replace: true })}
-                aria-label={`${cursor.m + 1}월 ${d}일${info ? ` ${dayLabel(info, routineMap)} 운동 ${info.workouts.length}회` : ''}`}
+                aria-label={`${cursor.m + 1}월 ${d}일${info ? ` ${dayLabel(info, routineMap)} 운동 ${info.workouts.length}회` : ''}${dayPlans.length ? ` ${planName} 예약` : ''}`}
               >
                 <span className="num">{d}</span>
                 {info && <span className="mus">{dayLabel(info, routineMap)}</span>}
+                {!info && planName && <span className="mus">{planName}</span>}
                 {info && info.workouts.length > 1 && <span className="cnt">{info.workouts.length}</span>}
               </button>
             );
@@ -168,6 +174,12 @@ export function History() {
               진행 중
             </span>
           )}
+          {plans.some((p) => p.date >= todayKey) && (
+            <span>
+              <span className="cal-key planned" />
+              예약
+            </span>
+          )}
         </div>
       </div>
 
@@ -179,7 +191,33 @@ export function History() {
           </button>
         )}
       </div>
-      {shown.length === 0 && <div className="empty">{picked ? '이 날에는 기록이 없어요.' : '이 달에는 기록이 없어요.'}</div>}
+      {picked && picked >= todayKey && (
+        <>
+          {sortPlans(plans.filter((p) => p.date === picked)).map((p) => (
+            <button key={p.id} className="card row plan-card" style={{ width: '100%', gap: 10, textAlign: 'left' }} onClick={() => setPlanEdit(p)}>
+              <Icon name="calendar" size={18} />
+              <span className="grow" style={{ minWidth: 0 }}>
+                <span className="tiny" style={{ display: 'block', color: 'var(--accent)', fontWeight: 700 }}>
+                  예약{p.time && ` · ${p.time}`}
+                  {p.notify && p.time && ' · 🔔'}
+                </span>
+                <span className="ellipsis" style={{ display: 'block', fontWeight: 700 }}>
+                  {routineMap.get(p.routineId)?.name ?? '루틴'}
+                </span>
+                {p.note && <span className="tiny muted ellipsis" style={{ display: 'block' }}>{p.note}</span>}
+              </span>
+              <Icon name="edit" size={16} />
+            </button>
+          ))}
+          <button className="btn soft block" style={{ marginBottom: 12 }} onClick={() => setPlanEdit('new')}>
+            <Icon name="calendar" size={16} /> 이 날 운동 예약하기
+          </button>
+        </>
+      )}
+      {planEdit && <PlanSheet plan={planEdit === 'new' ? undefined : planEdit} date={picked ?? undefined} onClose={() => setPlanEdit(null)} />}
+      {shown.length === 0 && (!picked || picked <= todayKey) && (
+        <div className="empty">{picked ? '이 날에는 기록이 없어요.' : '이 달에는 기록이 없어요.'}</div>
+      )}
       {picked && picked <= todayKey && !active && (
         <button className="btn soft block" style={{ marginBottom: 12 }} onClick={() => setBackdating(true)}>
           <Icon name="plus" size={16} /> 이 날 운동 기록하기

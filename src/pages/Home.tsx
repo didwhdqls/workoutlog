@@ -16,6 +16,7 @@ import { BodyMap, FatigueList } from '../components/BodyMap';
 import { RECOVERY_NOTE, fatigueAt } from '../lib/fatigue';
 import { WorkoutCard } from './History';
 import { ProgramTodayCard } from '../components/ProgramToday';
+import { PlanCards } from '../components/PlanCards';
 
 export function Home() {
   const active = useStore((s) => s.active);
@@ -38,6 +39,8 @@ export function Home() {
   const routineMap = useMemo(() => new Map(routines.map((r) => [r.id, r])), [routines]);
   const todayKey = dayKey(Date.now());
   const activeKey = active ? dayKey(active.startedAt) : null;
+  const plans = useStore((s) => s.plans ?? []);
+  const plannedOn = (k: string) => plans.find((p) => p.date === k);
 
   // 지금 부위별 회복 상태 (1분마다 다시 계산할 필요는 없어 화면을 열 때 기준)
   const fatigue = useMemo(() => fatigueAt(workouts, maps.ex), [workouts, maps.ex]);
@@ -99,6 +102,8 @@ export function Home() {
         </>
       )}
       {!active && <ProgramTodayCard fatigue={fatigue} onStart={(id) => start(id)} />}
+      {/* 예약은 프로그램 카드 아래 (프로그램이 우선) */}
+      <PlanCards />
       {backdating && (
         <WhenSheet
           title="언제 한 운동인가요?"
@@ -121,16 +126,18 @@ export function Home() {
           day.setDate(day.getDate() + i);
           const k = dayKey(day.getTime());
           const info = byDay.get(k);
-          const cls = ['wd', info && 'has', k === todayKey && 'today', k === activeKey && 'live'].filter(Boolean).join(' ');
-          const label = `${day.getMonth() + 1}월 ${day.getDate()}일${info ? ` ${dayLabel(info, routineMap)}` : ' 기록 없음'}`;
+          const planned = !info && k >= todayKey ? plannedOn(k) : undefined;
+          const plannedName = planned ? routineMap.get(planned.routineId)?.name ?? '예약' : '';
+          const cls = ['wd', info && 'has', planned && 'planned', k === todayKey && 'today', k === activeKey && 'live'].filter(Boolean).join(' ');
+          const label = `${day.getMonth() + 1}월 ${day.getDate()}일${info ? ` ${dayLabel(info, routineMap)}` : planned ? ` ${plannedName} 예약` : ' 기록 없음'}`;
           const body = (
             <>
               <span>{DOW[day.getDay()]}</span>
               <span className="n">{day.getDate()}</span>
-              <span className="m">{info ? dayLabel(info, routineMap) : k === activeKey ? '진행' : ''}</span>
+              <span className="m">{info ? dayLabel(info, routineMap) : k === activeKey ? '진행' : plannedName}</span>
             </>
           );
-          return info || k <= todayKey ? (
+          return info || planned || k <= todayKey ? (
             <Link key={k} to={`/history?d=${k}`} className={cls} aria-label={label}>
               {body}
             </Link>
