@@ -6,7 +6,7 @@ import { characterLevels } from '../lib/characterLevels';
 import { socialReady } from '../lib/socialApi';
 import { useSocial } from '../social';
 import { useMaps, useStore } from '../store';
-import { COLORS, EYES, EYEWEARS, HANDS, MOUTHS, NECKS, SHOES, TOPS, WAISTS, sanitizeLook, growthLabel, HEADS, LEAN_WEEKLY_SETS, LEAN_WEEKS, leanLabel, MAX_WEEKS, PARTS, POSE_NAME, POSE_ORDER, WEEKLY_TARGET, type Look, type PoseKey } from '../character/types';
+import { BEARDS, COLORS, HEAD_COLORS, EYES, EYEWEARS, HANDS, MOUTHS, NECKS, SHOES, TOPS, WAISTS, sanitizeLook, growthLabel, HEADS, LEAN_WEEKLY_SETS, LEAN_WEEKS, leanLabel, MAX_WEEKS, PARTS, POSE_NAME, POSE_ORDER, WEEKLY_TARGET, type Look, type PoseKey } from '../character/types';
 import { PhotoPicker } from './Friends';
 import { AccountSection } from './Settings';
 
@@ -185,7 +185,21 @@ export function Profile() {
         </PickRow>
         <p className="tiny faint" style={{ margin: '-4px 0 12px' }}>포즈를 하는 동안에는 이를 꽉 깨문 힘주는 표정으로 바뀌어요.</p>
         <PickRow label="머리">{chips(HEADS, look.head, (v) => setLook({ head: v }))}</PickRow>
-        <PickRow label="얼굴">{chips(EYEWEARS, look.eyewear, (v) => setLook({ eyewear: v }))}</PickRow>
+        {look.head !== 'none' && (
+          <PickRow label="머리 색">
+            {HEAD_COLORS.map(([c, n]) =>
+              c ? (
+                <button key={c} className={'sw' + (look.headColor === c ? ' on' : '')} style={{ background: c }} aria-label={`머리 소품 ${n}`} title={n} onClick={() => setLook({ headColor: c })} />
+              ) : (
+                <button key="def" className={'chip' + (!look.headColor ? ' on' : '')} onClick={() => setLook({ headColor: '' })}>
+                  기본
+                </button>
+              ),
+            )}
+          </PickRow>
+        )}
+        <PickRow label="안경">{chips(EYEWEARS, look.eyewear, (v) => setLook({ eyewear: v }))}</PickRow>
+        <PickRow label="수염">{chips(BEARDS, look.beard, (v) => setLook({ beard: v }))}</PickRow>
         <PickRow label="목">{chips(NECKS, look.neck, (v) => setLook({ neck: v }))}</PickRow>
         <PickRow label="상의">{chips(TOPS, look.top, (v) => setLook({ top: v }))}</PickRow>
         <PickRow label="허리">{chips(WAISTS, look.waist, (v) => setLook({ waist: v }))}</PickRow>

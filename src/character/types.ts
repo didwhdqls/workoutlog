@@ -49,7 +49,8 @@ export const leanLabel = (l: number) => (l < 0.15 ? '말랑' : l < 0.4 ? '보통
 export type Eyes = 'happy' | 'dots' | 'sparkle' | 'sleepy' | 'wink' | 'fierce' | 'heart' | 'star' | 'surprised' | 'glare';
 export type Mouth = 'smile' | 'grin' | 'grit' | 'o' | 'flat' | 'tongue';
 export type HeadGear = 'none' | 'band' | 'cap' | 'beanie' | 'bandana' | 'headset' | 'crown';
-export type Eyewear = 'none' | 'glasses' | 'sunglasses' | 'mustache';
+export type Eyewear = 'none' | 'glasses' | 'sunglasses';
+export type Beard = 'none' | 'mustache' | 'beard' | 'full';
 export type Neck = 'none' | 'towel' | 'chain' | 'medal';
 export type Top = 'none' | 'tank' | 'crop' | 'singlet';
 export type Waist = 'none' | 'belt' | 'champ';
@@ -64,7 +65,11 @@ export interface Look {
   blush: boolean;
   sweat: boolean;
   head: HeadGear;
+  /** 머리 소품 색 (빈 문자열 = 소품마다 기본색) */
+  headColor: string;
   eyewear: Eyewear;
+  /** 수염 (안경과 같이 쓸 수 있음) */
+  beard: Beard;
   neck: Neck;
   top: Top;
   waist: Waist;
@@ -77,7 +82,7 @@ export interface Look {
 }
 export const DEFAULT_LOOK: Look = {
   color: '#f3f4f6', face: 'happy', mouth: 'smile', blush: true, sweat: false,
-  head: 'band', eyewear: 'none', neck: 'none', top: 'none', waist: 'none', wrist: true, hand: 'none', shoes: '',
+  head: 'band', headColor: '', eyewear: 'none', beard: 'none', neck: 'none', top: 'none', waist: 'none', wrist: true, hand: 'none', shoes: '',
 };
 export const COLORS: [string, string][] = [
   ['화이트', '#f3f4f6'],
@@ -97,7 +102,9 @@ export const MOUTHS: [Mouth, string][] = [
 export const HEADS: [HeadGear, string][] = [
   ['none', '없음'], ['band', '헤어밴드'], ['cap', '모자'], ['beanie', '비니'], ['bandana', '반다나'], ['headset', '헤드셋'], ['crown', '왕관'],
 ];
-export const EYEWEARS: [Eyewear, string][] = [['none', '없음'], ['glasses', '안경'], ['sunglasses', '선글라스'], ['mustache', '콧수염']];
+export const EYEWEARS: [Eyewear, string][] = [['none', '없음'], ['glasses', '안경'], ['sunglasses', '선글라스']];
+export const HEAD_COLORS: [string, string][] = [['', '기본'], ['#ffffff', '흰색'], ['#1d2027', '검정'], ['#e5484d', '빨강'], ['#ff8a3d', '주황'], ['#ffb400', '노랑'], ['#30a46c', '초록'], ['#5b7cfa', '파랑'], ['#8e4ec6', '보라'], ['#f76b9b', '분홍']];
+export const BEARDS: [Beard, string][] = [['none', '없음'], ['mustache', '콧수염'], ['beard', '턱수염'], ['full', '콧수염+턱수염']];
 export const NECKS: [Neck, string][] = [['none', '없음'], ['towel', '수건'], ['chain', '금목걸이'], ['medal', '메달']];
 export const TOPS: [Top, string][] = [['none', '맨몸'], ['tank', '나시'], ['crop', '크롭 티'], ['singlet', '싱글렛']];
 export const WAISTS: [Waist, string][] = [['none', '없음'], ['belt', '리프팅 벨트'], ['champ', '챔피언 벨트']];
@@ -135,11 +142,13 @@ export interface CharacterShare {
 }
 
 export function sanitizeLook(x: unknown): Look {
-  const l = (x ?? {}) as Omit<Partial<Look>, 'head'> & { head?: string };
+  const l = (x ?? {}) as Omit<Partial<Look>, 'head' | 'eyewear'> & { head?: string; eyewear?: string };
   const pick = <K extends string>(list: [K, string][], v: unknown, d: K): K => (list.some(([k]) => k === v) ? (v as K) : d);
   const D = DEFAULT_LOOK;
   // 예전 버전: 머리 소품 '안경', 벨트 on/off
   const oldGlasses = l.head === 'glasses';
+  // 예전 버전: 콧수염이 얼굴(안경) 칸에 있었음
+  const oldMustache = l.eyewear === 'mustache';
   return {
     color: typeof l.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(l.color) ? l.color : D.color,
     face: pick(EYES, l.face, D.face),
@@ -147,7 +156,9 @@ export function sanitizeLook(x: unknown): Look {
     blush: typeof l.blush === 'boolean' ? l.blush : D.blush,
     sweat: typeof l.sweat === 'boolean' ? l.sweat : D.sweat,
     head: oldGlasses ? 'none' : pick(HEADS, l.head, D.head),
+    headColor: HEAD_COLORS.some(([c]) => c === l.headColor) ? (l.headColor as string) : D.headColor,
     eyewear: oldGlasses ? 'glasses' : pick(EYEWEARS, l.eyewear, D.eyewear),
+    beard: oldMustache ? 'mustache' : pick(BEARDS, l.beard, D.beard),
     neck: pick(NECKS, l.neck, D.neck),
     top: pick(TOPS, l.top, D.top),
     waist: l.waist ? pick(WAISTS, l.waist, D.waist) : l.belt ? 'belt' : D.waist,

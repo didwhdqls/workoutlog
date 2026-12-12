@@ -234,6 +234,7 @@ function makeRig(init: RigInit): Rig {
   const bodyV = new T.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.36, metalness: 0, clearcoat: 0.55, clearcoatRoughness: 0.35, vertexColors: true });
   const skinC = new T.Color(look.color), topC = new T.Color();
   const dark = new T.MeshStandardMaterial({ color: 0x1d2027, roughness: 0.35 });
+  const hair = new T.MeshStandardMaterial({ color: 0x3b2b22, roughness: 0.9 });
   const white = new T.MeshBasicMaterial({ color: 0xffffff });
   const blush = new T.MeshStandardMaterial({ color: 0xff9aa8, roughness: 0.8, transparent: true, opacity: 0.55 });
   const acc = new T.MeshStandardMaterial({ color: 0x5b7cfa, roughness: 0.5 });
@@ -392,7 +393,9 @@ function makeRig(init: RigInit): Rig {
   const sky = new T.MeshStandardMaterial({ color: 0x8fd3ff, roughness: 0.2, transparent: true, opacity: 0.85 });
   const glassDark = new T.MeshPhysicalMaterial({ color: 0x15171c, roughness: 0.1, metalness: 0.3, clearcoat: 1 });
   const shoeM = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55 });
-  const extra = [gold, cloth, red, pink, sky, glassDark, shoeM];
+  // 머리 소품 색 (고르면 소품 본체에)
+  const headM = new T.MeshStandardMaterial({ roughness: 0.55 });
+  const extra = [gold, cloth, red, pink, sky, glassDark, shoeM, headM];
   const place = <O extends T.Object3D>(m: O, p: V3, dy = 0) => { m.position.set(p[0], p[1] + dy, p[2]); m.lookAt(p[0] * 3, (p[1] + dy) * 3, p[2] * 3); return m; };
   const shapeGeo = (pts: [number, number][], depth = 0.012) => {
     const sh = new T.Shape(); pts.forEach(([x, y], i) => (i ? sh.lineTo(x, y) : sh.moveTo(x, y))); sh.closePath();
@@ -470,32 +473,36 @@ function makeRig(init: RigInit): Rig {
     neckG.clear();
     const H = new T.Group(); H.position.copy(headG.position); gear.add(H);
     const hemi = (m: T.Material, sx: number, sy: number, sz: number, y: number) => { const c = shade(new T.Mesh(new T.SphereGeometry(1, 40, 20, 0, PI * 2, 0, PI / 2), m)); c.scale.set(sx, sy, sz); c.position.y = y; return c; };
-    // 머리
-    if (look.head === 'band') { const b = shade(new T.Mesh(new T.TorusGeometry(1, 0.085, 14, 60), acc)); b.scale.set(0.402, 0.392, 0.42); b.rotation.x = PI / 2; b.position.y = 0.15; H.add(b); }
+    // 머리: 색을 골랐으면 소품 본체를 그 색으로
+    const hc = look.headColor;
+    if (hc) headM.color.set(hc);
+    const main = (def: T.Material) => (hc ? headM : def);
+    const pomM = hc === '#e5484d' ? cloth : red;
+    if (look.head === 'band') { const b = shade(new T.Mesh(new T.TorusGeometry(1, 0.085, 14, 60), main(acc))); b.scale.set(0.402, 0.392, 0.42); b.rotation.x = PI / 2; b.position.y = 0.15; H.add(b); }
     if (look.head === 'cap') {
-      H.add(hemi(acc, 0.415, 0.36, 0.405, 0.07));
-      const br = shade(new T.Mesh(new T.CylinderGeometry(0.24, 0.24, 0.03, 32, 1, false, -PI / 2, PI), acc)); br.scale.set(1.2, 1, 1.15); br.position.set(0, 0.09, 0.3); br.rotation.x = 0.12; H.add(br);
+      H.add(hemi(main(acc), 0.415, 0.36, 0.405, 0.07));
+      const br = shade(new T.Mesh(new T.CylinderGeometry(0.24, 0.24, 0.03, 32, 1, false, -PI / 2, PI), main(acc))); br.scale.set(1.2, 1, 1.15); br.position.set(0, 0.09, 0.3); br.rotation.x = 0.12; H.add(br);
     }
     if (look.head === 'beanie') {
-      H.add(hemi(acc2, 0.415, 0.38, 0.405, 0.13));
-      const rim = shade(new T.Mesh(new T.TorusGeometry(1, 0.07, 12, 48), acc2)); rim.scale.set(0.395, 0.39, 0.385); rim.rotation.x = PI / 2; rim.position.y = 0.16; H.add(rim);
-      const pom = shade(new T.Mesh(SPH, red)); pom.scale.setScalar(0.09); pom.position.y = 0.53; H.add(pom);
+      H.add(hemi(main(acc2), 0.415, 0.38, 0.405, 0.13));
+      const rim = shade(new T.Mesh(new T.TorusGeometry(1, 0.07, 12, 48), main(acc2))); rim.scale.set(0.395, 0.39, 0.385); rim.rotation.x = PI / 2; rim.position.y = 0.16; H.add(rim);
+      const pom = shade(new T.Mesh(SPH, pomM)); pom.scale.setScalar(0.09); pom.position.y = 0.53; H.add(pom);
     }
     if (look.head === 'bandana') {
-      H.add(hemi(red, 0.41, 0.33, 0.4, 0.08));
-      for (const s of [1, -1]) { const k = shade(new T.Mesh(SPH, red)); k.scale.set(0.06, 0.045, 0.08); k.position.set(s * 0.06, 0.12, -0.42); k.rotation.y = s * 0.6; H.add(k); }
+      H.add(hemi(main(red), 0.41, 0.33, 0.4, 0.08));
+      for (const s of [1, -1]) { const k = shade(new T.Mesh(SPH, main(red))); k.scale.set(0.06, 0.045, 0.08); k.position.set(s * 0.06, 0.12, -0.42); k.rotation.y = s * 0.6; H.add(k); }
     }
     if (look.head === 'headset') {
-      const band = shade(new T.Mesh(new T.TorusGeometry(0.43, 0.028, 8, 40, PI), acc2)); band.position.y = 0.03; H.add(band);
+      const band = shade(new T.Mesh(new T.TorusGeometry(0.43, 0.028, 8, 40, PI), main(acc2))); band.position.y = 0.03; H.add(band);
       for (const s of [1, -1]) {
-        const cup = shade(new T.Mesh(new T.CylinderGeometry(0.11, 0.11, 0.08, 24), acc2)); cup.rotation.z = PI / 2; cup.position.set(s * 0.42, 0, 0); H.add(cup);
+        const cup = shade(new T.Mesh(new T.CylinderGeometry(0.11, 0.11, 0.08, 24), main(acc2))); cup.rotation.z = PI / 2; cup.position.set(s * 0.42, 0, 0); H.add(cup);
         const pad = shade(new T.Mesh(new T.CylinderGeometry(0.08, 0.08, 0.02, 24), acc)); pad.rotation.z = PI / 2; pad.position.set(s * 0.465, 0, 0); H.add(pad);
       }
     }
     if (look.head === 'crown') {
-      const ring = shade(new T.Mesh(new T.CylinderGeometry(0.21, 0.23, 0.1, 24, 1, true), gold)); ring.position.y = 0.36; H.add(ring);
-      for (let i = 0; i < 5; i++) { const a = (i / 5) * PI * 2; const c = shade(new T.Mesh(new T.ConeGeometry(0.045, 0.12, 8), gold)); c.position.set(Math.sin(a) * 0.21, 0.46, Math.cos(a) * 0.21); H.add(c); }
-      const gem = new T.Mesh(SPH, red); gem.scale.setScalar(0.03); gem.position.set(0, 0.36, 0.23); H.add(gem);
+      const ring = shade(new T.Mesh(new T.CylinderGeometry(0.21, 0.23, 0.1, 24, 1, true), main(gold))); ring.position.y = 0.36; H.add(ring);
+      for (let i = 0; i < 5; i++) { const a = (i / 5) * PI * 2; const c = shade(new T.Mesh(new T.ConeGeometry(0.045, 0.12, 8), main(gold))); c.position.set(Math.sin(a) * 0.21, 0.46, Math.cos(a) * 0.21); H.add(c); }
+      const gem = new T.Mesh(SPH, pomM); gem.scale.setScalar(0.03); gem.position.set(0, 0.36, 0.23); H.add(gem);
     }
     // 얼굴
     if (look.eyewear === 'glasses') {
@@ -506,8 +513,20 @@ function makeRig(init: RigInit): Rig {
       for (const s of [1, -1]) { const l = new T.Mesh(SPH, glassDark); l.scale.set(0.085, 0.06, 0.02); H.add(place(l, onHead(s * 0.13, 0.04, 0.035))); }
       const p = onHead(0, 0.06, 0.045); const br = new T.Mesh(new T.CylinderGeometry(0.01, 0.01, 0.1, 8), glassDark); br.rotation.z = PI / 2; br.position.set(...p); H.add(br);
     }
-    if (look.eyewear === 'mustache') {
-      for (const s of [1, -1]) { const m = place(new T.Mesh(SPH, dark), onHead(s * 0.045, -0.055, 0.012)); m.scale.set(0.05, 0.018, 0.02); m.rotateZ(-s * 0.3); H.add(m); }
+    // 수염
+    if (look.beard === 'mustache' || look.beard === 'full') {
+      for (const s of [1, -1]) { const m = place(new T.Mesh(SPH, hair), onHead(s * 0.045, -0.055, 0.012)); m.scale.set(0.05, 0.018, 0.02); m.rotateZ(-s * 0.3); H.add(m); }
+    }
+    if (look.beard === 'beard' || look.beard === 'full') {
+      // 턱선을 따라 두 줄로 덥수룩하게 (입은 가리지 않게)
+      for (const [r, n, sz] of [[1, 15, 0.048], [0.86, 11, 0.04]] as const) {
+        for (let i = 0; i < n; i++) {
+          const a = -1.25 + (2.5 * i) / (n - 1);
+          const m = place(new T.Mesh(SPH, hair), onHead(0.3 * r * Math.sin(a), -0.04 - 0.19 * r * Math.cos(a), 0.008));
+          m.scale.set(sz, sz * 0.85, 0.028);
+          H.add(m);
+        }
+      }
     }
     // 목
     if (look.neck === 'towel') {
@@ -628,7 +647,7 @@ function makeRig(init: RigInit): Rig {
     headTop: () => headG.getWorldPosition(tmp).add(new T.Vector3(0, 0.55, 0)),
     dispose: () => {
       root.traverse((o) => { if ((o as T.Mesh).geometry) (o as T.Mesh).geometry.dispose(); });
-      for (const m of [body, bodyV, dark, white, blush, acc, acc2, ...extra]) m.dispose();
+      for (const m of [body, bodyV, dark, hair, white, blush, acc, acc2, ...extra]) m.dispose();
     },
   };
 }
