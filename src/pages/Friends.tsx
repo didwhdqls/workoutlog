@@ -7,6 +7,7 @@ import { dayKey, parseDayKey } from '../lib/calendar';
 import { errorText, rpc, socialReady, type AuthResult, type CheerNote, type Comment, REACTIONS, type FriendsInfo, type Post, type Profile, type ProgramData, type Relation, type RoutineData, type SUser } from '../lib/socialApi';
 import { planProgramImport, planRoutineImport } from '../lib/socialImport';
 import { imageToAvatar, putAvatar, useAvatarSrc } from '../lib/avatar';
+import { GoalSheet, GoalTag } from '../components/Goal';
 import { ActionSheet } from '../components/Sheet';
 import { dayLabel as slotLabel, weeksOf } from '../lib/program';
 import { fmtDurationLong, fmtTime } from '../lib/util';
@@ -602,7 +603,7 @@ function PostCard({ p: p0, mine, hideUser }: { p: Post; mine?: boolean; hideUser
                     <b style={{ color: 'var(--text-2)' }}>{p.user.nickname}</b>
                   </Link>
                 )}{' '}
-                · {fmtTime(d.start)}
+                {!isMine && <GoalTag g={p.user.goal} />} · {fmtTime(d.start)}
               </div>
             )}
             <div style={{ fontWeight: 700, fontSize: 16 }} className="ellipsis">
@@ -1066,7 +1067,9 @@ function FriendListSheet({ info, onClose, onChanged }: { info: FriendsInfo; onCl
         >
           <Avatar u={u} />
           <div className="grow ellipsis" style={{ textAlign: 'left' }}>
-            <div style={{ fontWeight: 700 }}>{u.nickname}</div>
+            <div style={{ fontWeight: 700 }}>
+              {u.nickname} <GoalTag g={u.goal} />
+            </div>
             <div className="tiny faint">
               @{u.username}
               {u.last_at && ` · 마지막 운동 ${dayLabelOf(Date.parse(u.last_at))}`}
@@ -1103,6 +1106,7 @@ export function FriendProfile() {
   const [p, setP] = useState<Profile | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [openR, setOpenR] = useState<string | null>(null);
+  const [goalOpen, setGoalOpen] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -1175,7 +1179,24 @@ export function FriendProfile() {
             <div className="grow">
               <div style={{ fontWeight: 800, fontSize: 20 }}>{p.user.nickname}</div>
               <div className="small faint">@{p.user.username}</div>
-              {isMe && <div className="tiny muted" style={{ marginTop: 2 }}>친구에게 보이는 내 프로필이에요. 사진을 눌러 바꿔요.</div>}
+              {p.user.goal ? (
+                <div style={{ marginTop: 4 }}>
+                  {isMe ? (
+                    <button onClick={() => setGoalOpen(true)} aria-label="목표 바꾸기">
+                      <GoalTag g={p.user.goal} withNote /> <Icon name="edit" size={12} />
+                    </button>
+                  ) : (
+                    <GoalTag g={p.user.goal} withNote />
+                  )}
+                </div>
+              ) : (
+                isMe && (
+                  <button className="btn soft sm" style={{ marginTop: 6 }} onClick={() => setGoalOpen(true)}>
+                    🎯 목표 설정
+                  </button>
+                )
+              )}
+              {isMe && <div className="tiny muted" style={{ marginTop: 4 }}>친구에게 보이는 내 프로필이에요. 사진을 눌러 바꿔요.</div>}
             </div>
             {!isMe && (
               <Link to={`/chats/${p.user.id}`} className="btn soft sm" style={{ flex: 'none' }}>
@@ -1242,6 +1263,7 @@ export function FriendProfile() {
             </div>
           ))}
 
+          {isMe && goalOpen && <GoalSheet user={p.user} onClose={() => setGoalOpen(false)} onSaved={(u) => setP({ ...p, user: u })} />}
           {!isMe && (
             <button className="btn ghost sm block" style={{ marginTop: 16, color: 'var(--danger)' }} onClick={() => void unfriend()}>
               친구 끊기

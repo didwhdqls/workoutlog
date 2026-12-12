@@ -65,6 +65,7 @@ const ERROR_TEXT: Record<string, string> = {
   bad_message: '메시지는 1000자까지예요.',
   too_fast: '메시지를 너무 빨리 보내고 있어요. 잠시 뒤에 보내 주세요.',
   bad_comment: '댓글은 1~300자예요.',
+  bad_goal: '목표는 20자, 메모는 40자까지예요.',
   bad_image: '이 사진은 쓸 수 없어요. 다른 사진을 골라 주세요.',
   no_post: '친구가 이 운동을 지웠거나 공유를 껐어요.',
 };
@@ -80,7 +81,25 @@ export interface SUser {
   nickname: string;
   /** 프로필 사진 버전 (바꾼 시각). 없으면 사진 없음 */
   avatar_v?: number | null;
+  /** 목표 (친구에게 보이는 표시) */
+  goal?: Goal | null;
 }
+
+export type GoalKey = 'bulk' | 'leanbulk' | 'cut' | 'maintain' | 'strength' | 'other';
+/** k: 목표, t: 기타일 때 직접 입력, n: 한 줄 메모 */
+export interface Goal {
+  k: GoalKey;
+  t?: string;
+  n?: string;
+}
+export const GOALS: { k: GoalKey; emoji: string; label: string }[] = [
+  { k: 'bulk', emoji: '🍚', label: '벌크업' },
+  { k: 'leanbulk', emoji: '📈', label: '린매스업' },
+  { k: 'cut', emoji: '✂️', label: '커팅' },
+  { k: 'maintain', emoji: '⚖️', label: '유지' },
+  { k: 'strength', emoji: '🏋️', label: '스트랭스 증가' },
+  { k: 'other', emoji: '🎯', label: '기타' },
+];
 export type Relation = 'self' | 'friend' | 'outgoing' | 'incoming' | 'none';
 
 export interface FriendsInfo {

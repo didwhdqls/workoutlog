@@ -43,6 +43,8 @@ create table if not exists wl.users (
 -- 프로필 사진 (작게 줄인 JPEG data URL). avatar_at = 바꾼 때 (앱 캐시 버전)
 alter table wl.users add column if not exists avatar text;
 alter table wl.users add column if not exists avatar_at timestamptz;
+-- 목표 (친구에게 보이는 가벼운 표시): {k: bulk|leanbulk|cut|maintain|strength|other, t: 기타 직접 입력, n: 한 줄 메모}
+alter table wl.users add column if not exists goal jsonb;
 
 create table if not exists wl.sessions (
   token_hash text primary key,
@@ -243,7 +245,7 @@ end $$;
 create or replace function wl.user_json(uid uuid) returns jsonb
 language sql stable as $$
   select jsonb_build_object('id', id, 'username', username, 'nickname', nickname,
-                            'avatar_v', (extract(epoch from avatar_at) * 1000)::bigint)
+                            'avatar_v', (extract(epoch from avatar_at) * 1000)::bigint, 'goal', goal)
   from wl.users where id = uid
 $$;
 
@@ -932,6 +934,28 @@ begin
     delete from wl.push_tokens where token = p_push;
   end if;
   return jsonb_build_object('on', p_on);
+end $$;
+
+/** 목표 설정 (p_goal null이면 지움). 기타는 p_text(20자), 메모 p_note(40자)는 선택 */
+create or replace function public.wl_set_goal(p_token text, p_goal text, p_text text, p_note text) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+  t text := btrim(coalesce(p_text, ''));
+  n text := btrim(coalesce(p_note, ''));
+begin
+  if p_goal is null then
+    update wl.users set goal = null where id = me;
+    return wl.user_json(me);
+  end if;
+  if p_goal not in ('bulk', 'leanbulk', 'cut', 'maintain', 'strength', 'other') then perform wl.err('bad_goal'); end if;
+  if p_goal = 'other' and (length(t) < 1 or length(t) > 20) then perform wl.err('bad_goal'); end if;
+  if length(n) > 40 then perform wl.err('bad_goal'); end if;
+  update wl.users set goal = jsonb_strip_nulls(jsonb_build_object(
+    'k', p_goal,
+    't', case when p_goal = 'other' then t end,
+    'n', nullif(n, ''))) where id = me;
+  return wl.user_json(me);
 end $$;
 
 -- 내부 도우미는 앱에서 못 부르게
