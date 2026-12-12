@@ -28,6 +28,11 @@ const PART_OF: Record<SubMuscle, Part> = {
 };
 
 const WEEK = 7 * 864e5;
+/**
+ * 목표 대비 한 만큼 → 그 주 성장 (0~1주). 조금 모자라도 거의 다 자라게 완만한 곡선
+ * 예: 목표의 50% → 0.62주, 75% → 0.82주, 90% → 0.93주, 100% 이상 → 1주
+ */
+export const weekCredit = (ratio: number) => Math.min(1, Math.max(0, ratio) ** 0.7);
 /** 한 주를 통째로 쉬면 줄어드는 만큼 (주 단위) */
 const REST_LOSS = 1;
 /** 계산에 넣는 지난 주 수 */
@@ -36,7 +41,7 @@ const LOOKBACK = 30;
 /**
  * 캐릭터 근육 성장 (부위별 0~13주, 약 3개월이면 최대).
  * 오늘부터 거꾸로 7일씩 끊어서, 오래된 주부터 차례로:
- *  - 그 주에 목표 볼륨을 채우면 +1주, 일부만 하면 한 만큼 (예: 목표의 절반 → +0.5주)
+ *  - 그 주에 목표 볼륨을 채우면 +1주, 조금 모자라도 그만큼 거의 다 (목표의 절반 → +0.62주, 75% → +0.82주)
  *  - 한 주 동안 그 부위를 아예 안 하면 −1주 (조금씩 줄어듦)
  * 세트 수는 주동근 1세트, 보조로 쓴 부위 0.5세트로 셈.
  * 체지방(lean 0~1): 한 주 전체 세트가 20세트면 +1주, 적으면 한 만큼, 아예 쉬면 −1주. 13주 꾸준하면 가장 날렵.
@@ -75,7 +80,7 @@ export function characterLevels(workouts: Workout[], ex: Map<string, Exercise>, 
     for (let i = startIdx; i >= 0; i--) {
       const s = weeks[i][k];
       if (s <= 0) g -= REST_LOSS;
-      else g += Math.min(1, s / WEEKLY_TARGET[k]);
+      else g += weekCredit(s / WEEKLY_TARGET[k]);
       g = Math.max(0, Math.min(MAX_WEEKS, g));
     }
     growth[k] = Math.round(g * 100) / 100;

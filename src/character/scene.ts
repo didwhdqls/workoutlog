@@ -123,8 +123,9 @@ const SHAPES: Record<string, Shape> = {
   },
 };
 // 단계별 근육 크기(MASS)와 홈 깊이(DEF)
-const MASS = [0, 0.3, 0.8, 1.5];
-const DEF = [0, 0.08, 0.6, 1.8];
+// 처음 몇 주부터 눈에 띄게 (초반을 키우고 최대는 그대로)
+const MASS = [0, 0.48, 0.98, 1.5];
+const DEF = [0, 0.22, 0.78, 1.8];
 const at = (arr: number[], x: number) => { const i = Math.min(2, Math.floor(x)); return arr[i] + (arr[i + 1] - arr[i]) * (x - i); };
 const PUMP = [1, 0.62, 0.66];
 
