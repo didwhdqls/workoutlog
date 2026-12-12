@@ -1,6 +1,6 @@
 import type { Levels, Part, PoseKey } from '../character/types';
 
-/** 포즈마다 보는 근육 (1등 🏆 정할 때) */
+/** 포즈마다 보는 근육 (순위 정할 때) */
 const JUDGE: Record<Exclude<PoseKey, 'relax'>, Part[]> = {
   fdb: ['biceps', 'delts'],
   fls: ['lats'],
@@ -17,10 +17,12 @@ export function poseScore(pose: PoseKey, lv: Levels, lean = 0) {
   return pose === 'ant' ? s + lean * 3 : s;
 }
 
-/** 1등들 (공동 1등 포함). 아무도 근육이 없으면 없음 */
-export function poseWinners(pose: PoseKey, members: { lv: Levels; lean?: number }[]): number[] {
+/** 멤버마다 순위 (1~3등, 그 밖이나 근육 없음은 0). 동점이면 같은 순위 (1·1·3등) */
+export function poseRanks(pose: PoseKey, members: { lv: Levels; lean?: number }[]): number[] {
   const scores = members.map((m) => poseScore(pose, m.lv, m.lean));
-  const best = Math.max(0, ...scores);
-  if (best <= 0.05) return [];
-  return scores.flatMap((s, i) => (Math.abs(s - best) < 0.01 ? [i] : []));
+  return scores.map((s) => {
+    if (s <= 0.05) return 0;
+    const rank = 1 + scores.filter((o) => o - s >= 0.01).length;
+    return rank <= 3 ? rank : 0;
+  });
 }

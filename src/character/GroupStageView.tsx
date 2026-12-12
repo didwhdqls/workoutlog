@@ -3,10 +3,12 @@ import { createGroupStage, type GroupMember, type GroupStageApi } from './scene'
 import type { PoseKey } from './types';
 
 /** 그룹 무대 (멤버 캐릭터가 나란히). 이름표는 3D 머리 위를 따라다님 */
+const MEDAL = ['', '🥇', '🥈', '🥉'];
+
 export default function GroupStageView({
   members,
   names,
-  trophies,
+  ranks,
   pose,
   frontKey,
   onTap,
@@ -14,8 +16,8 @@ export default function GroupStageView({
 }: {
   members: GroupMember[];
   names: string[];
-  /** 🏆를 붙일 멤버 번호 */
-  trophies: number[];
+  /** 멤버마다 포즈 순위 (1~3, 0은 없음) */
+  ranks: number[];
   pose: PoseKey;
   frontKey?: number;
   onTap?: () => void;
@@ -51,7 +53,11 @@ export default function GroupStageView({
       <canvas ref={ref} className="char-canvas" style={{ height }} aria-label="그룹 캐릭터 무대. 끌어서 돌리고 누르면 다음 포즈" />
       {names.map((n, i) => (
         <div key={i} ref={(el) => (labels.current[i] = el)} className="stage-label">
-          {trophies.includes(i) && <span className="stage-trophy">🏆</span>}
+          {ranks[i] > 0 && (
+            <span key={pose} className={`stage-trophy r${ranks[i]}`} aria-label={`${ranks[i]}등`}>
+              {MEDAL[ranks[i]]}
+            </span>
+          )}
           {n}
         </div>
       ))}

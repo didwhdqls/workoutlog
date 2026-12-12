@@ -1883,10 +1883,11 @@ input.body-in {
   will-change: transform;
 }
 .stage-trophy {
-  font-size: 20px;
+  font-size: 18px;
   line-height: 1;
   animation: trophy-pop 0.4s ease-out;
 }
+.stage-trophy.r1 { font-size: 22px; }
 @keyframes trophy-pop {
   from { transform: scale(0.3); opacity: 0; }
   to { transform: scale(1); opacity: 1; }

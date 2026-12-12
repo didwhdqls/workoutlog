@@ -4,7 +4,7 @@ import { ask, notify } from '../components/Dialog';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
 import { dayKey } from '../lib/calendar';
-import { poseWinners } from '../lib/groupTrophy';
+import { poseRanks } from '../lib/groupTrophy';
 import { errorText, GROUP_MAX, type FriendsInfo, type GroupDetail, type GroupInvite, type GroupSummary, type SUser } from '../lib/socialApi';
 import { call, refreshUnread, useSocial } from '../social';
 import { POSE_NAME, POSE_ORDER, sanitizeLook, type PoseKey } from '../character/types';
@@ -245,7 +245,7 @@ export function GroupPage() {
       })),
     [g, today],
   );
-  const winners = useMemo(() => poseWinners(pose, members.map((m) => ({ lv: m.levels, lean: m.lean }))), [pose, members]);
+  const ranks = useMemo(() => poseRanks(pose, members.map((m) => ({ lv: m.levels, lean: m.lean }))), [pose, members]);
   const next = () => {
     setPosedown(false);
     setPose(POSE_ORDER[(POSE_ORDER.indexOf(pose as (typeof POSE_ORDER)[number]) + 1) % POSE_ORDER.length]);
@@ -289,7 +289,7 @@ export function GroupPage() {
                 key={g.members.map((m) => m.id).join(',')}
                 members={members}
                 names={g.members.map((m) => (m.id === me?.id ? '나' : m.nickname))}
-                trophies={winners}
+                ranks={ranks}
                 pose={pose}
                 frontKey={front}
                 onTap={next}
@@ -307,7 +307,7 @@ export function GroupPage() {
             <button className={'btn sm ' + (posedown ? 'primary' : 'soft')} onClick={() => setPosedown((v) => !v)}>
               🏆 {posedown ? '포즈다운 멈추기' : '포즈다운'}
             </button>
-            <span className="tiny muted grow">6가지 포즈를 차례로 하고, 포즈마다 그 근육이 가장 큰 멤버에게 🏆</span>
+            <span className="tiny muted grow">6가지 포즈를 차례로 하고, 포즈마다 그 근육이 큰 순서로 🥇🥈🥉</span>
           </div>
           <div className="chips" style={{ marginBottom: 6 }}>
             {POSE_ORDER.map((k) => (
