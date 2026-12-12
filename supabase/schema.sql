@@ -171,6 +171,41 @@ create table if not exists wl.push_queue (
   at timestamptz not null default now()
 );
 
+/** 그룹 (2~6명): 캐릭터 무대·그룹 채팅 */
+create table if not exists wl.groups (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  owner uuid references wl.users (id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create table if not exists wl.group_members (
+  group_id uuid not null references wl.groups (id) on delete cascade,
+  user_id uuid not null references wl.users (id) on delete cascade,
+  joined_at timestamptz not null default now(),
+  read_at timestamptz not null default now(),
+  primary key (group_id, user_id)
+);
+create index if not exists group_members_user on wl.group_members (user_id);
+/** 받은 그룹 초대 (수락하면 멤버) */
+create table if not exists wl.group_invites (
+  group_id uuid not null references wl.groups (id) on delete cascade,
+  user_id uuid not null references wl.users (id) on delete cascade,
+  from_id uuid not null references wl.users (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (group_id, user_id)
+);
+create index if not exists group_invites_user on wl.group_invites (user_id);
+/** 그룹 채팅 (30일 보관) */
+create table if not exists wl.group_messages (
+  id uuid primary key default gen_random_uuid(),
+  group_id uuid not null references wl.groups (id) on delete cascade,
+  from_id uuid not null references wl.users (id) on delete cascade,
+  body text not null default '',
+  ref jsonb,
+  at timestamptz not null default now()
+);
+create index if not exists group_messages_group on wl.group_messages (group_id, at desc);
+
 -- ── 내부 도우미 (wl 스키마: 앱에서 직접 못 부름) ──────────────
 
 create or replace function wl.err(code text) returns void
@@ -844,7 +879,11 @@ begin
     where (m.a = me or m.b = me) and m.from_id <> me
       and m.at > coalesce((select read_at from wl.chat_reads r where r.user_id = me and r.peer_id = m.from_id), '-infinity')
       and m.at > now() - interval '30 days'
-  ));
+  ) + (
+    select count(*) from wl.group_messages gm
+    join wl.group_members mb on mb.group_id = gm.group_id and mb.user_id = me
+    where gm.from_id <> me and gm.at > mb.read_at and gm.at > now() - interval '30 days'
+  ) + (select count(*) from wl.group_invites where user_id = me));
 end $$;
 
 /**
@@ -970,6 +1009,192 @@ declare
 begin
   if p_data is not null and (jsonb_typeof(p_data) <> 'object' or length(p_data::text) > 3000) then perform wl.err('too_big'); end if;
   update wl.users set character = p_data where id = me;
+  return '{}'::jsonb;
+end $$;
+
+-- ── 그룹 ────────────────────────────────────────────────────
+
+create or replace function wl.is_member(g uuid, u uuid) returns boolean
+language sql stable as $$
+  select exists (select 1 from wl.group_members where group_id = g and user_id = u)
+$$;
+
+/** 내 친구들을 초대 (멤버 + 대기 초대가 6명을 넘지 않게) */
+create or replace function wl.invite_many(g uuid, me uuid, users uuid[]) returns void
+language plpgsql as $$
+declare
+  u uuid;
+begin
+  foreach u in array coalesce(users, '{}') loop
+    if u = me or wl.is_member(g, u) then continue; end if;
+    if not wl.is_friend(me, u) then perform wl.err('not_friend'); end if;
+    if (select count(*) from wl.group_members where group_id = g) + (select count(*) from wl.group_invites where group_id = g and user_id <> u) >= 6 then
+      perform wl.err('group_full');
+    end if;
+    insert into wl.group_invites (group_id, user_id, from_id) values (g, u, me) on conflict do nothing;
+    if exists (select 1 from wl.push_tokens where user_id = u) then
+      insert into wl.push_queue (user_id, title, body, data)
+      select u, (select nickname from wl.users where id = me), '그룹 「' || name || '」에 초대했어요', jsonb_build_object('type', 'group', 'group', g::text)
+      from wl.groups where id = g;
+    end if;
+  end loop;
+  perform wl.kick_push();
+end $$;
+
+/** 그룹 만들기 (이름 20자) + 친구 초대 */
+create or replace function public.wl_group_create(p_token text, p_name text, p_invite uuid[]) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+  n text := btrim(coalesce(p_name, ''));
+  g uuid;
+begin
+  if length(n) < 1 or length(n) > 20 then perform wl.err('bad_group_name'); end if;
+  if (select count(*) from wl.group_members where user_id = me) >= 20 then perform wl.err('too_many_groups'); end if;
+  insert into wl.groups (name, owner) values (n, me) returning id into g;
+  insert into wl.group_members (group_id, user_id) values (g, me);
+  perform wl.invite_many(g, me, p_invite);
+  return jsonb_build_object('id', g);
+end $$;
+
+/** 멤버가 친구를 더 초대 */
+create or replace function public.wl_group_invite(p_token text, p_group uuid, p_users uuid[]) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+begin
+  if not wl.is_member(p_group, me) then perform wl.err('not_member'); end if;
+  perform wl.invite_many(p_group, me, p_users);
+  return '{}'::jsonb;
+end $$;
+
+/** 받은 초대 수락/거절 */
+create or replace function public.wl_group_answer(p_token text, p_group uuid, p_accept boolean) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+begin
+  if not exists (select 1 from wl.group_invites where group_id = p_group and user_id = me) then perform wl.err('no_invite'); end if;
+  delete from wl.group_invites where group_id = p_group and user_id = me;
+  if p_accept then
+    if (select count(*) from wl.group_members where group_id = p_group) >= 6 then perform wl.err('group_full'); end if;
+    insert into wl.group_members (group_id, user_id) values (p_group, me) on conflict do nothing;
+  end if;
+  return jsonb_build_object('joined', p_accept);
+end $$;
+
+/** 그룹 나가기 (마지막 사람이 나가면 그룹 삭제, 방장이 나가면 다음 사람이 방장) */
+create or replace function public.wl_group_leave(p_token text, p_group uuid) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+begin
+  delete from wl.group_members where group_id = p_group and user_id = me;
+  delete from wl.group_invites where group_id = p_group and user_id = me;
+  if not exists (select 1 from wl.group_members where group_id = p_group) then
+    delete from wl.groups where id = p_group;
+  elsif (select owner from wl.groups where id = p_group) is distinct from null and (select owner from wl.groups where id = p_group) = me then
+    update wl.groups set owner = (select user_id from wl.group_members where group_id = p_group order by joined_at limit 1) where id = p_group;
+  end if;
+  return '{}'::jsonb;
+end $$;
+
+/** 내 그룹 목록 + 받은 초대 */
+create or replace function public.wl_groups(p_token text) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+begin
+  delete from wl.group_messages where at < now() - interval '30 days';
+  return jsonb_build_object(
+    'groups', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', g.id, 'name', g.name,
+        'members', (select jsonb_agg(wl.user_json(m2.user_id) order by m2.joined_at) from wl.group_members m2 where m2.group_id = g.id),
+        'unread', (select count(*) from wl.group_messages gm where gm.group_id = g.id and gm.from_id <> me and gm.at > mb.read_at),
+        'last', (select jsonb_build_object('from', gm.from_id, 'body', gm.body, 'ref', gm.ref, 'at', floor(extract(epoch from gm.at) * 1000)::bigint)
+                 from wl.group_messages gm where gm.group_id = g.id order by gm.at desc limit 1)
+      ) order by g.created_at desc)
+      from wl.group_members mb join wl.groups g on g.id = mb.group_id where mb.user_id = me), '[]'::jsonb),
+    'invites', coalesce((
+      select jsonb_agg(jsonb_build_object('id', g.id, 'name', g.name, 'from', wl.user_json(i.from_id),
+        'count', (select count(*) from wl.group_members where group_id = g.id)) order by i.created_at desc)
+      from wl.group_invites i join wl.groups g on g.id = i.group_id where i.user_id = me), '[]'::jsonb)
+  );
+end $$;
+
+/** 그룹 하나: 멤버(캐릭터 포함)와 대기 중인 초대 */
+create or replace function public.wl_group(p_token text, p_group uuid) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+begin
+  if not wl.is_member(p_group, me) then perform wl.err('not_member'); end if;
+  return (select jsonb_build_object(
+    'id', g.id, 'name', g.name, 'owner', g.owner,
+    'members', (select jsonb_agg(wl.user_json(m.user_id) || jsonb_build_object('character', u.character) order by m.joined_at)
+                from wl.group_members m join wl.users u on u.id = m.user_id where m.group_id = g.id),
+    'invited', coalesce((select jsonb_agg(wl.user_json(i.user_id)) from wl.group_invites i where i.group_id = g.id), '[]'::jsonb))
+    from wl.groups g where g.id = p_group);
+end $$;
+
+/** 그룹 채팅 불러오기 (p_after 이후 새것, 또는 p_before 이전 50개). 불러오면 읽음 */
+create or replace function public.wl_group_messages(p_token text, p_group uuid, p_after bigint, p_before bigint) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+begin
+  if not wl.is_member(p_group, me) then perform wl.err('not_member'); end if;
+  update wl.group_members set read_at = now() where group_id = p_group and user_id = me;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('id', m.id, 'from', m.from_id, 'body', m.body, 'ref', m.ref,
+                                        'at', floor(extract(epoch from m.at) * 1000)::bigint) order by m.at)
+    from (
+      select * from wl.group_messages m
+      where m.group_id = p_group and m.at > now() - interval '30 days'
+        and (p_after is null or m.at > to_timestamp(p_after::double precision / 1000))
+        and (p_before is null or m.at < to_timestamp(p_before::double precision / 1000))
+      order by m.at desc limit 50
+    ) m), '[]'::jsonb);
+end $$;
+
+/** 그룹 채팅 보내기 (1000자, 또는 운동·루틴 카드). 다른 멤버에게 푸시 */
+create or replace function public.wl_group_send(p_token text, p_group uuid, p_body text, p_ref jsonb) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+  b text := btrim(coalesce(p_body, ''));
+  m wl.group_messages;
+  title text;
+  preview text;
+begin
+  if not wl.is_member(p_group, me) then perform wl.err('not_member'); end if;
+  if length(b) > 1000 or (length(b) = 0 and p_ref is null) then perform wl.err('bad_message'); end if;
+  if p_ref is not null and (jsonb_typeof(p_ref) <> 'object' or length(p_ref::text) > 2000) then perform wl.err('bad_message'); end if;
+  if (select count(*) from wl.group_messages where from_id = me and at > now() - interval '1 minute') >= 30 then perform wl.err('too_fast'); end if;
+  insert into wl.group_messages (group_id, from_id, body, ref) values (p_group, me, b, p_ref) returning * into m;
+  update wl.group_members set read_at = now() where group_id = p_group and user_id = me;
+  select g.name || ' · ' || u.nickname into title from wl.groups g, wl.users u where g.id = p_group and u.id = me;
+  preview := case when length(b) > 0 then left(b, 120)
+                  when p_ref ->> 'type' = 'post' then '🏋️ 운동 기록: ' || coalesce(p_ref ->> 'name', '')
+                  when p_ref ->> 'type' = 'routine' then '📋 루틴: ' || coalesce(p_ref ->> 'name', '')
+                  else '새 메시지' end;
+  insert into wl.push_queue (user_id, title, body, data)
+  select mb.user_id, title, preview, jsonb_build_object('type', 'group', 'group', p_group::text)
+  from wl.group_members mb
+  where mb.group_id = p_group and mb.user_id <> me and exists (select 1 from wl.push_tokens t where t.user_id = mb.user_id);
+  if found then perform wl.kick_push(); end if;
+  delete from wl.group_messages where at < now() - interval '30 days';
+  return jsonb_build_object('id', m.id, 'from', m.from_id, 'body', m.body, 'ref', m.ref, 'at', floor(extract(epoch from m.at) * 1000)::bigint);
+end $$;
+
+/** 내가 보낸 그룹 메시지 지우기 */
+create or replace function public.wl_group_delete_message(p_token text, p_id uuid) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+begin
+  delete from wl.group_messages where id = p_id and from_id = me;
   return '{}'::jsonb;
 end $$;
 

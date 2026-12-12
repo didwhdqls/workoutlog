@@ -9,6 +9,7 @@ import { planProgramImport, planRoutineImport } from '../lib/socialImport';
 import { imageToAvatar, putAvatar, useAvatarSrc } from '../lib/avatar';
 import { GoalSheet, GoalTag } from '../components/Goal';
 import { CharacterStage } from './Profile';
+import { GroupsSection } from './Groups';
 import { sanitizeLook } from '../character/types';
 import { ActionSheet } from '../components/Sheet';
 import { dayLabel as slotLabel, weeksOf } from '../lib/program';
@@ -458,6 +459,8 @@ function FriendsHome() {
           </div>
         </div>
       )}
+
+      {nFriends > 0 && <GroupsSection />}
 
       {nFriends > 0 && (
         <>

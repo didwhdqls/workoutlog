@@ -4,7 +4,7 @@ import { ask, notify } from '../components/Dialog';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
 import { dayKey } from '../lib/calendar';
-import { errorText, socialReady, type ChatSummary, type FriendsInfo, type Message, type MessageRef, type Profile, type SUser } from '../lib/socialApi';
+import { errorText, socialReady, type ChatSummary, type FriendsInfo, type GroupDetail, type GroupSummary, type Message, type MessageRef, type Profile, type SUser } from '../lib/socialApi';
 import { fmtTime } from '../lib/util';
 import { call, refreshUnread, useSocial } from '../social';
 import { Avatar } from './Friends';
@@ -31,14 +31,16 @@ export function ChatList() {
   const me = useSocial((s) => s.me);
   const navigate = useNavigate();
   const [chats, setChats] = useState<ChatSummary[] | null>(listCache);
+  const [groups, setGroups] = useState<GroupSummary[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const r = await call<ChatSummary[]>('wl_chats');
+      const [r, gs] = await Promise.all([call<ChatSummary[]>('wl_chats'), call<{ groups: GroupSummary[] }>('wl_groups').catch(() => ({ groups: [] as GroupSummary[] }))]);
       listCache = r;
       setChats(r);
+      setGroups(gs.groups);
       setErr(null);
       void refreshUnread();
     } catch (e) {
@@ -86,7 +88,30 @@ export function ChatList() {
       </div>
       {err && <div className="card small" style={{ boxShadow: 'inset 0 0 0 1px var(--warn)' }}>{err}</div>}
       {chats === null && !err && <div className="empty">불러오는 중…</div>}
-      {chats?.length === 0 && (
+      {groups.length > 0 && (
+        <div className="list" style={{ marginBottom: 12 }}>
+          {groups.map((g) => (
+            <Link key={g.id} to={`/groups/${g.id}/chat`} className="list-item" style={{ gap: 10 }}>
+              <span style={{ width: 42, height: 42, borderRadius: 21, background: 'var(--accent-soft)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 20, flex: 'none' }}>👥</span>
+              <div className="grow" style={{ minWidth: 0 }}>
+                <div className="row" style={{ gap: 6 }}>
+                  <span className="grow ellipsis" style={{ fontWeight: 700 }}>
+                    {g.name} <span className="tiny muted" style={{ fontWeight: 500 }}>{g.members.length}</span>
+                  </span>
+                  {g.last && <span className="tiny faint" style={{ flex: 'none' }}>{ago(g.last.at)}</span>}
+                </div>
+                <div className="row" style={{ gap: 6 }}>
+                  <span className={'small ellipsis grow ' + (g.unread ? '' : 'muted')} style={{ fontWeight: g.unread ? 600 : 400 }}>
+                    {g.last ? g.last.body || (g.last.ref ? `${g.last.ref.type === 'post' ? '🏋️' : '📋'} ${g.last.ref.name}` : '') : '그룹 채팅'}
+                  </span>
+                  {g.unread > 0 && <span className="badge">{g.unread > 99 ? '99+' : g.unread}</span>}
+                </div>
+              </div>
+            </Link>
+          ))}
+        </div>
+      )}
+      {chats?.length === 0 && groups.length === 0 && (
         <div className="empty">
           아직 주고받은 메시지가 없어요.
           <br />
@@ -454,5 +479,192 @@ function AttachSheet({ me, onClose, onPick }: { me: SUser; onClose: () => void; 
         </>
       )}
     </Sheet>
+  );
+}
+
+// ─── 그룹 채팅 ──────────────────────────────────────────────
+export function GroupChatRoom() {
+  const { gid = '' } = useParams();
+  const navigate = useNavigate();
+  const me = useSocial((s) => s.me);
+  const [g, setG] = useState<GroupDetail | null>(null);
+  const [msgs, setMsgs] = useState<Message[] | null>(null);
+  const [more, setMore] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [attach, setAttach] = useState(false);
+  const bottom = useRef<HTMLDivElement>(null);
+  const stick = useRef(true);
+  const msgsRef = useRef<Message[]>([]);
+  msgsRef.current = msgs ?? [];
+
+  useEffect(() => {
+    call<GroupDetail>('wl_group', { p_group: gid })
+      .then(setG)
+      .catch((e) => setErr(errorText(e)));
+  }, [gid]);
+  const users = useMemo(() => new Map((g?.members ?? []).map((m) => [m.id, m as SUser])), [g]);
+
+  const merge = (add: Message[]) =>
+    setMsgs((cur) => {
+      const m = new Map((cur ?? []).map((x) => [x.id, x]));
+      for (const x of add) m.set(x.id, x);
+      return [...m.values()].sort((a, b) => a.at - b.at);
+    });
+
+  const poll = useCallback(async () => {
+    const last = msgsRef.current[msgsRef.current.length - 1];
+    try {
+      const r = await call<Message[]>('wl_group_messages', { p_group: gid, p_after: last ? last.at : null, p_before: null });
+      if (!last) setMore(r.length === 50);
+      merge(r);
+      if (r.some((m) => m.from !== me?.id)) void refreshUnread();
+    } catch (e) {
+      setErr(errorText(e));
+    }
+  }, [gid, me?.id]);
+
+  useEffect(() => {
+    setMsgs(null);
+    msgsRef.current = [];
+    void poll().then(() => void refreshUnread());
+    const t = setInterval(() => document.visibilityState === 'visible' && void poll(), 3000);
+    const onVis = () => document.visibilityState === 'visible' && void poll();
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [poll]);
+
+  useEffect(() => {
+    const onScroll = () => {
+      stick.current = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 120;
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+  useLayoutEffect(() => {
+    if (stick.current) bottom.current?.scrollIntoView({ block: 'end' });
+  }, [msgs]);
+
+  const older = async () => {
+    const first = msgs?.[0];
+    if (!first) return;
+    stick.current = false;
+    try {
+      const r = await call<Message[]>('wl_group_messages', { p_group: gid, p_after: null, p_before: first.at });
+      setMore(r.length === 50);
+      merge(r);
+    } catch (e) {
+      await notify('불러오지 못했어요', errorText(e));
+    }
+  };
+  const send = async (body: string, ref: MessageRef | null = null) => {
+    if (sending || (!body.trim() && !ref)) return;
+    setSending(true);
+    stick.current = true;
+    try {
+      const m = await call<Message>('wl_group_send', { p_group: gid, p_body: body, p_ref: ref });
+      merge([m]);
+      if (!ref) setText('');
+    } catch (e) {
+      await notify('보내지 못했어요', errorText(e));
+    } finally {
+      setSending(false);
+    }
+  };
+  const remove = async (m: Message) => {
+    if (!(await ask({ title: '이 메시지를 지울까요?', message: '다른 멤버 화면에서도 지워져요.', ok: '지우기', danger: true }))) return;
+    try {
+      await call('wl_group_delete_message', { p_id: m.id });
+      setMsgs((cur) => (cur ?? []).filter((x) => x.id !== m.id));
+    } catch (e) {
+      await notify('지우지 못했어요', errorText(e));
+    }
+  };
+
+  return (
+    <div className="page chat-page">
+      <div className="page-head">
+        <button className="icon-btn" onClick={() => navigate(-1)} aria-label="뒤로">
+          <Icon name="back" />
+        </button>
+        <Link to={`/groups/${gid}`} style={{ minWidth: 0 }}>
+          <h1 className="small ellipsis">{g?.name ?? '그룹 채팅'}</h1>
+          {g && <div className="tiny muted">{g.members.length}명</div>}
+        </Link>
+      </div>
+      {err && <div className="empty">{err}</div>}
+      {!err && msgs === null && <div className="empty">불러오는 중…</div>}
+      {!err && msgs && (
+        <>
+          {more && (
+            <button className="btn ghost sm block" onClick={() => void older()}>
+              이전 메시지
+            </button>
+          )}
+          {msgs.length === 0 && <div className="empty">첫 메시지를 보내 보세요. 메시지는 30일 동안 보관돼요.</div>}
+          <div className="chat">
+            {msgs.map((m, i) => {
+              const mine = m.from === me?.id;
+              const prev = msgs[i - 1];
+              const newDay = !prev || dayKey(prev.at) !== dayKey(m.at);
+              const showName = !mine && (newDay || prev?.from !== m.from);
+              const u = users.get(m.from);
+              const d = new Date(m.at);
+              return (
+                <div key={m.id}>
+                  {newDay && (
+                    <div className="chat-day">
+                      {d.getMonth() + 1}월 {d.getDate()}일 ({'일월화수목금토'[d.getDay()]})
+                    </div>
+                  )}
+                  {showName && (
+                    <div className="row tiny" style={{ gap: 6, margin: '6px 0 2px' }}>
+                      {u ? <Avatar u={u} size={22} /> : null}
+                      <b>{u?.nickname ?? '나간 멤버'}</b>
+                    </div>
+                  )}
+                  <div className={'chat-row' + (mine ? ' mine' : '')}>
+                    <div className={'bubble' + (m.ref ? ' card-bubble' : '')}>
+                      {m.ref && <RefCard r={m.ref} />}
+                      {m.body && <div className="bubble-text">{m.body}</div>}
+                    </div>
+                    <div className="chat-meta">
+                      <span>{fmtTime(m.at)}</span>
+                      {mine && (
+                        <button className="chat-del" aria-label="메시지 지우기" onClick={() => void remove(m)}>
+                          ×
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div ref={bottom} />
+          <form
+            className="row comment-box"
+            style={{ gap: 8 }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void send(text);
+            }}
+          >
+            <button type="button" className="icon-btn" aria-label="운동·루틴 보내기" onClick={() => setAttach(true)}>
+              <Icon name="plus" />
+            </button>
+            <input value={text} onChange={(e) => setText(e.target.value)} placeholder="메시지" maxLength={1000} enterKeyHint="send" style={{ flex: 1 }} />
+            <button type="submit" className="btn primary" disabled={!text.trim() || sending}>
+              보내기
+            </button>
+          </form>
+        </>
+      )}
+      {attach && me && <AttachSheet me={me} onClose={() => setAttach(false)} onPick={(r) => void send('', r)} />}
+    </div>
   );
 }

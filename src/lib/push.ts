@@ -24,8 +24,9 @@ function listen() {
   void PushNotifications.addListener('pushNotificationReceived', () => void refreshUnread());
   // 알림을 누르면 그 대화로
   void PushNotifications.addListener('pushNotificationActionPerformed', (a) => {
-    const peer = a.notification.data?.peer;
-    if (peer) window.location.hash = `#/chats/${peer}`;
+    const data = a.notification.data ?? {};
+    if (data.type === 'group' && data.group) window.location.hash = `#/groups/${data.group}/chat`;
+    else if (data.peer) window.location.hash = `#/chats/${data.peer}`;
   });
 }
 

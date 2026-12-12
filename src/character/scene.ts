@@ -184,43 +184,32 @@ const POSES: Record<PoseKey, () => Pose> = (() => {
   return Object.fromEntries(Object.entries(P).map(([k, v]) => [k, () => v])) as Record<PoseKey, () => Pose>;
 })();
 
-export function createCharacter(
-  canvas: HTMLCanvasElement,
-  init: { look: Look; levels: Levels; pump: Part[]; lean?: number; interactive?: boolean; onPose?: (k: PoseKey) => void },
-): CharacterApi {
+interface RigInit { look: Look; levels: Levels; pump: Part[]; lean?: number; low?: boolean }
+interface Rig {
+  root: T.Group;
+  tick: (dt: number, now: number) => void;
+  setLevels: (lv: Levels) => void;
+  setPump: (parts: Part[]) => void;
+  setLean: (l: number) => void;
+  setLook: (l: Look) => void;
+  /** delay초 뒤에 그 포즈로 */
+  setPose: (k: PoseKey, delay?: number) => void;
+  pose: () => PoseKey;
+  /** 머리 위 한 점 (월드 좌표) */
+  headTop: () => T.Vector3;
+  dispose: () => void;
+}
+
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** 캐릭터 하나 (장면에 넣을 수 있는 묶음). low = 그룹 무대용으로 덜 세밀하게 */
+function makeRig(init: RigInit): Rig {
   let look = init.look;
   let target: Levels = { ...init.levels };
   let pump = new Set<Part>(init.pump);
   let leanTarget = init.lean ?? 0;
   let lean = leanTarget;
-
-  const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = T.PCFSoftShadowMap;
-  renderer.toneMapping = T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
-  const scene = new T.Scene();
-  const camera = new T.PerspectiveCamera(30, 1, 0.1, 50);
-  camera.position.set(0, 1.25, 7.4);
-  camera.lookAt(0, 0.95, 0);
-  scene.add(new T.HemisphereLight(0xffffff, 0x7d869c, 0.58 * PI));
-  const key = new T.DirectionalLight(0xffffff, 1.3 * PI);
-  key.position.set(2.2, 5.5, 3.6);
-  key.castShadow = true;
-  key.shadow.mapSize.set(1024, 1024);
-  Object.assign(key.shadow.camera, { left: -2, right: 2, top: 3.2, bottom: -1.2 });
-  key.shadow.radius = 6;
-  key.shadow.bias = -0.0008;
-  scene.add(key);
-  const rim = new T.DirectionalLight(0xbfd0ff, 0.6 * PI);
-  rim.position.set(-3, 2.5, -3);
-  scene.add(rim);
-  const ground = new T.Mesh(new T.CircleGeometry(2.2, 48), new T.ShadowMaterial({ opacity: 0.18 }));
-  ground.rotation.x = -PI / 2;
-  ground.position.y = -0.62;
-  ground.receiveShadow = true;
-  scene.add(ground);
+  const lo = !!init.low;
 
   const body = new T.MeshPhysicalMaterial({ color: look.color, roughness: 0.42, metalness: 0, clearcoat: 0.55, clearcoatRoughness: 0.35 });
   const bodyV = new T.MeshPhysicalMaterial({ color: look.color, roughness: 0.36, metalness: 0, clearcoat: 0.55, clearcoatRoughness: 0.35, vertexColors: true });
@@ -229,7 +218,7 @@ export function createCharacter(
   const blush = new T.MeshStandardMaterial({ color: 0xff9aa8, roughness: 0.8, transparent: true, opacity: 0.55 });
   const acc = new T.MeshStandardMaterial({ color: 0x5b7cfa, roughness: 0.5 });
   const acc2 = new T.MeshStandardMaterial({ color: 0x2b2f3a, roughness: 0.6 });
-  const SPH = new T.SphereGeometry(1, 40, 28);
+  const SPH = new T.SphereGeometry(1, lo ? 28 : 40, lo ? 20 : 28);
   const shade = <M extends T.Mesh>(m: M) => { m.castShadow = true; m.receiveShadow = true; return m; };
   const ell = (rx: number, ry: number, rz: number, mat: T.Material = body, x = 0, y = 0, z = 0) => {
     const m = shade(new T.Mesh(SPH, mat));
@@ -241,7 +230,7 @@ export function createCharacter(
 
   const segs: Seg[] = [];
   const seg = (parent: T.Object3D, r: V3, pos: V3, side: number, shape: string, hi = false) => {
-    const geo = new T.SphereGeometry(1, hi ? 120 : 84, hi ? 90 : 64);
+    const geo = lo ? new T.SphereGeometry(1, hi ? 72 : 48, hi ? 54 : 36) : new T.SphereGeometry(1, hi ? 120 : 84, hi ? 90 : 64);
     geo.rotateY(-PI / 2);
     const p = geo.attributes.position as T.BufferAttribute;
     const base = Float32Array.from(p.array as Float32Array);
@@ -262,10 +251,11 @@ export function createCharacter(
     return m;
   };
 
+  // root(위치) > turnG(포즈로 몸 돌리기) > 몸
   const root = new T.Group();
-  scene.add(root);
-  const torso = grp(root);
-  const headG = grp(root, 0, 2.06, 0);
+  const turnG = grp(root);
+  const torso = grp(turnG);
+  const headG = grp(turnG, 0, 2.06, 0);
   const HEAD: V3 = [0.4, 0.37, 0.39];
   headG.add(ell(...HEAD));
   const onHead = (x: number, y: number, lift = 0.005): V3 => [x, y, HEAD[2] * Math.sqrt(Math.max(0, 1 - (x / HEAD[0]) ** 2 - (y / HEAD[1]) ** 2)) + lift];
@@ -277,14 +267,14 @@ export function createCharacter(
   const arms: { s: number; sh: T.Group; el: T.Group }[] = [];
   const legs: { s: number; hip: T.Group; kn: T.Group }[] = [];
   for (const s of [1, -1]) {
-    const sh = grp(root, s * 0.6, 1.5, 0);
+    const sh = grp(turnG, s * 0.6, 1.5, 0);
     sh.rotation.order = 'XZY';
     limb(seg(sh, [0.17, 0.37, 0.17], [0, -0.35, 0], s, 'upperArm'), [0.17, 0.37, 0.17]);
     const el = grp(sh, 0, -0.68, 0);
     limb(seg(el, [0.15, 0.31, 0.15], [0, -0.29, 0], s, 'foreArm'), [0.15, 0.31, 0.15]);
     el.add(ell(0.17, 0.15, 0.16, body, 0, -0.64, 0.01));
     arms.push({ s, sh, el });
-    const hip = grp(root, s * 0.27, 0.6, 0);
+    const hip = grp(turnG, s * 0.27, 0.6, 0);
     limb(seg(hip, [0.22, 0.33, 0.22], [0, -0.25, 0], s, 'thigh'), [0.22, 0.33, 0.22]);
     const kn = grp(hip, 0, -0.55, 0);
     limb(seg(kn, [0.17, 0.29, 0.17], [0, -0.22, 0], s, 'shin'), [0.17, 0.29, 0.17]);
@@ -292,7 +282,7 @@ export function createCharacter(
     legs.push({ s, hip, kn });
   }
 
-  // ── 근육 적용 ──
+  // ── 근육 ──
   const cur = Object.fromEntries(PARTS.map(([k]) => [k, target[k] ?? 0])) as Record<Part, number>;
   const flexB = Object.fromEntries(PARTS.map(([k]) => [k, 0])) as Record<Part, number>;
   const effM = {} as Record<Part, number>, effD = {} as Record<Part, number>;
@@ -360,7 +350,7 @@ export function createCharacter(
   };
 
   // ── 소품 ──
-  const gear = grp(root);
+  const gear = grp(turnG);
   let gearParts: T.Object3D[] = [];
   const buildGear = () => {
     for (const p of gearParts) p.parent?.remove(p);
@@ -383,48 +373,20 @@ export function createCharacter(
     }
   };
 
-  // ── 화면 크기 ──
-  const resize = () => { const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
-  const ro = new ResizeObserver(resize);
-  ro.observe(canvas);
-
-  // ── 포즈 · 돌리기 ──
+  // ── 포즈 ──
   let pose: PoseKey = 'relax';
+  let pending: { k: PoseKey; at: number } | null = null;
   const pc = { turn: 0, lean: 0, head: 0, hy: 0, wide: 0, vac: 0 };
-  const setPose = (k: PoseKey) => { pose = k; init.onPose?.(k); };
-  const nextPose = () => setPose(POSE_ORDER[(POSE_ORDER.indexOf(pose as (typeof POSE_ORDER)[number]) + 1) % POSE_ORDER.length]);
-  let rotY = -0.35, rotX = 0, vel = 0;
-  let drag: { t: number; moved: number; lx: number; ly: number } | null = null;
-  const down = (e: PointerEvent) => { canvas.setPointerCapture(e.pointerId); drag = { t: performance.now(), moved: 0, lx: e.clientX, ly: e.clientY }; vel = 0; };
-  const move = (e: PointerEvent) => {
-    if (!drag) return;
-    const dx = e.clientX - drag.lx, dy = e.clientY - drag.ly;
-    drag.lx = e.clientX; drag.ly = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
-    rotY += dx * 0.012; vel = dx * 0.012;
-    rotX = Math.max(-0.35, Math.min(0.35, rotX + dy * 0.006));
-  };
-  const up = () => { if (drag && drag.moved < 8 && performance.now() - drag.t < 350) nextPose(); drag = null; };
-  const cancel = () => { drag = null; };
-  if (init.interactive !== false) {
-    canvas.addEventListener('pointerdown', down);
-    canvas.addEventListener('pointermove', move);
-    canvas.addEventListener('pointerup', up);
-    canvas.addEventListener('pointercancel', cancel);
-  }
-
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
   const toward = (o: T.Euler, t: V3, k: number) => { o.x = lerp(o.x, t[0], k); o.y = lerp(o.y, t[1], k); o.z = lerp(o.z, t[2], k); };
-  let last = performance.now(), raf = 0, dirty = false;
-  const tick = (now: number) => {
-    const dt = Math.min(0.05, (now - last) / 1000);
-    last = now;
-    if (!drag) { rotY += vel; vel *= 0.92; if (Math.abs(vel) < 0.0005) vel = 0; rotX *= 0.95; }
+  const reduce = reduceMotion();
+  let dirty = false;
+  const tick = (dt: number, now: number) => {
+    if (pending && now >= pending.at) { pose = pending.k; pending = null; }
     const P = POSES[pose]();
     const k = reduce ? 1 : Math.min(1, dt * 6);
     for (const key of ['turn', 'lean', 'head', 'hy', 'wide', 'vac'] as const) pc[key] = lerp(pc[key], (P[key] as number | undefined) ?? 0, k);
-    root.rotation.y = rotY + pc.turn;
-    root.rotation.x = rotX;
+    turnG.rotation.y = pc.turn;
     for (const a of arms) { const t = P.arm(a.s); toward(a.sh.rotation, t.sh, k); toward(a.el.rotation, t.el, k); }
     for (const l of legs) { const t = P.leg(l.s); toward(l.hip.rotation, t.hip, k); toward(l.kn.rotation, t.kn, k); }
     let changed = dirty;
@@ -442,7 +404,6 @@ export function createCharacter(
     torso.scale.set(1 + pc.wide, 1 + breathe, 1 + pc.wide * 0.5);
     headG.rotation.x = pc.head + pc.lean;
     headG.rotation.y = pc.hy;
-    // 체지방: 배·엉덩이·팔다리 두께가 줄어듦 (베큠은 그 위에 더)
     bellyM.scale.set(0.66 * (1 - 0.09 * pc.vac) * (1 - 0.15 * lean), 0.56 * (1 - 0.03 * lean), 0.53 * (1 - 0.24 * pc.vac) * (1 - 0.2 * lean));
     chestM.scale.set(0.6 * (1 + 0.04 * pc.vac) * (1 - 0.03 * lean), 0.6, 0.47 * (1 + 0.05 * pc.vac) * (1 - 0.06 * lean));
     hipsM.scale.set(0.5 * (1 - 0.1 * lean), 0.32, 0.41 * (1 - 0.12 * lean));
@@ -452,17 +413,15 @@ export function createCharacter(
     for (const a of arms) a.sh.position.set(a.s * 0.6, 1.5 * cl, 1.5 * sl);
     const H = gear.children[0];
     if (H) { H.position.copy(headG.position); H.rotation.x = headG.rotation.x; H.rotation.y = pc.hy; }
-    renderer.render(scene, camera);
-    raf = requestAnimationFrame(tick);
   };
 
   buildFace();
   buildGear();
   applyMus();
-  resize();
-  raf = requestAnimationFrame(tick);
-
+  const tmp = new T.Vector3();
   return {
+    root,
+    tick,
     setLevels: (lv) => { target = { ...lv }; },
     setPump: (parts) => { pump = new Set(parts); dirty = true; },
     setLean: (l) => { leanTarget = Math.max(0, Math.min(1, l)); },
@@ -475,19 +434,197 @@ export function createCharacter(
       if (faceChanged) buildFace();
       if (gearChanged) buildGear();
     },
-    setPose,
-    nextPose,
+    setPose: (k, delay = 0) => { if (delay > 0) pending = { k, at: performance.now() + delay * 1000 }; else { pose = k; pending = null; } },
+    pose: () => pending?.k ?? pose,
+    headTop: () => headG.getWorldPosition(tmp).add(new T.Vector3(0, 0.55, 0)),
+    dispose: () => {
+      root.traverse((o) => { if ((o as T.Mesh).geometry) (o as T.Mesh).geometry.dispose(); });
+      for (const m of [body, bodyV, dark, white, blush, acc, acc2]) m.dispose();
+    },
+  };
+}
+
+/** 장면·조명·바닥·끌어서 돌리기 (한 명 무대와 그룹 무대가 같이 씀) */
+function makeStage(canvas: HTMLCanvasElement, opts: { width: number; depth?: number; onTap?: () => void; interactive?: boolean }) {
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  const scene = new T.Scene();
+  const camera = new T.PerspectiveCamera(30, 1, 0.1, 80);
+  scene.add(new T.HemisphereLight(0xffffff, 0x7d869c, 0.58 * PI));
+  const key = new T.DirectionalLight(0xffffff, 1.3 * PI);
+  key.position.set(2.2, 5.5, 3.6);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  const hw = opts.width / 2 + 1.2;
+  Object.assign(key.shadow.camera, { left: -hw, right: hw, top: 3.4, bottom: -1.2 - (opts.depth ?? 0) });
+  key.shadow.camera.updateProjectionMatrix();
+  key.shadow.radius = 6;
+  key.shadow.bias = -0.0008;
+  scene.add(key);
+  const rim = new T.DirectionalLight(0xbfd0ff, 0.6 * PI);
+  rim.position.set(-3, 2.5, -3);
+  scene.add(rim);
+  const ground = new T.Mesh(new T.CircleGeometry(hw + 1, 64), new T.ShadowMaterial({ opacity: 0.18 }));
+  ground.rotation.x = -PI / 2;
+  ground.position.y = -0.62;
+  ground.receiveShadow = true;
+  scene.add(ground);
+  const spin = new T.Group();
+  scene.add(spin);
+
+  // 카메라: 무대 폭이 화면에 다 들어오게
+  const fit = () => {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    const t = Math.tan((camera.fov * PI) / 360);
+    const needH = 3.35 / 2 / t;
+    const needW = (opts.width / 2 + (opts.width > 0.1 ? 1.45 : 0.95)) / (t * camera.aspect);
+    const dist = Math.max(7.4, needH, needW) + (opts.depth ?? 0) * 0.6;
+    camera.position.set(0, 1.25 + (opts.depth ?? 0) * 0.35, dist);
+    camera.lookAt(0, 0.95, -(opts.depth ?? 0) * 0.3);
+    camera.updateProjectionMatrix();
+  };
+  const ro = new ResizeObserver(fit);
+  ro.observe(canvas);
+
+  let rotY = opts.width > 0.1 ? 0 : -0.35, rotX = 0, vel = 0;
+  let drag: { t: number; moved: number; lx: number; ly: number } | null = null;
+  const down = (e: PointerEvent) => { canvas.setPointerCapture(e.pointerId); drag = { t: performance.now(), moved: 0, lx: e.clientX, ly: e.clientY }; vel = 0; };
+  const move = (e: PointerEvent) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.lx, dy = e.clientY - drag.ly;
+    drag.lx = e.clientX; drag.ly = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
+    rotY += dx * 0.012; vel = dx * 0.012;
+    rotX = Math.max(-0.35, Math.min(0.35, rotX + dy * 0.006));
+  };
+  const up = () => { if (drag && drag.moved < 8 && performance.now() - drag.t < 350) opts.onTap?.(); drag = null; };
+  const cancel = () => { drag = null; };
+  if (opts.interactive !== false) {
+    canvas.addEventListener('pointerdown', down);
+    canvas.addEventListener('pointermove', move);
+    canvas.addEventListener('pointerup', up);
+    canvas.addEventListener('pointercancel', cancel);
+  }
+  const step = () => {
+    if (!drag) { rotY += vel; vel *= 0.92; if (Math.abs(vel) < 0.0005) vel = 0; rotX *= 0.95; }
+    spin.rotation.y = rotY;
+    spin.rotation.x = rotX;
+  };
+  return {
+    renderer, scene, camera, spin, step, fit,
     front: () => { rotY = 0; rotX = 0; vel = 0; },
     dispose: () => {
-      cancelAnimationFrame(raf);
       ro.disconnect();
       canvas.removeEventListener('pointerdown', down);
       canvas.removeEventListener('pointermove', move);
       canvas.removeEventListener('pointerup', up);
       canvas.removeEventListener('pointercancel', cancel);
-      scene.traverse((o) => { if ((o as T.Mesh).geometry) (o as T.Mesh).geometry.dispose(); });
-      for (const m of [body, bodyV, dark, white, blush, acc, acc2]) m.dispose();
+      ground.geometry.dispose();
       renderer.dispose();
     },
+  };
+}
+
+export function createCharacter(
+  canvas: HTMLCanvasElement,
+  init: { look: Look; levels: Levels; pump: Part[]; lean?: number; interactive?: boolean; onPose?: (k: PoseKey) => void },
+): CharacterApi {
+  const rig = makeRig(init);
+  const nextPose = () => {
+    const p = rig.pose();
+    const k = POSE_ORDER[(POSE_ORDER.indexOf(p as (typeof POSE_ORDER)[number]) + 1) % POSE_ORDER.length];
+    rig.setPose(k);
+    init.onPose?.(k);
+  };
+  const st = makeStage(canvas, { width: 0, onTap: nextPose, interactive: init.interactive });
+  st.spin.add(rig.root);
+  st.fit();
+  let last = performance.now(), raf = 0;
+  const loop = (now: number) => {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    st.step();
+    rig.tick(dt, now);
+    st.renderer.render(st.scene, st.camera);
+    raf = requestAnimationFrame(loop);
+  };
+  raf = requestAnimationFrame(loop);
+  return {
+    setLevels: rig.setLevels,
+    setPump: rig.setPump,
+    setLean: rig.setLean,
+    setLook: rig.setLook,
+    setPose: (k) => { rig.setPose(k); init.onPose?.(k); },
+    nextPose,
+    front: st.front,
+    dispose: () => { cancelAnimationFrame(raf); rig.dispose(); st.dispose(); },
+  };
+}
+
+export interface GroupMember { look: Look; levels: Levels; pump: Part[]; lean?: number }
+export interface GroupStageApi {
+  /** 모두 같은 포즈 (조금씩 시간차) */
+  setPose: (k: PoseKey) => void;
+  front: () => void;
+  dispose: () => void;
+}
+
+/**
+ * 그룹 무대: 멤버 캐릭터들이 나란히 섬 (4명 이상이면 앞뒤 두 줄).
+ * labels: 각 멤버 머리 위에 따라다닐 HTML 요소 (닉네임·🏆), 순서는 members와 같음.
+ */
+export function createGroupStage(
+  canvas: HTMLCanvasElement,
+  members: GroupMember[],
+  opts: { labels: () => (HTMLElement | null)[]; onTap?: () => void },
+): GroupStageApi {
+  const n = members.length;
+  const GAP = 1.75;
+  const front = n <= 3 ? n : Math.ceil(n / 2);
+  const back = n - front;
+  const width = (Math.max(front, back) - 1) * GAP;
+  const depth = back > 0 ? 1.4 : 0;
+  const st = makeStage(canvas, { width, depth, onTap: opts.onTap });
+  const rigs = members.map((m, i) => {
+    const r = makeRig({ ...m, low: true });
+    const row = i < front ? 0 : 1;
+    const idx = row === 0 ? i : i - front;
+    const cnt = row === 0 ? front : back;
+    r.root.position.set((idx - (cnt - 1) / 2) * GAP, 0, row === 0 ? 0 : -depth);
+    st.spin.add(r.root);
+    return r;
+  });
+  st.fit();
+  const v = new T.Vector3();
+  let last = performance.now(), raf = 0;
+  const loop = (now: number) => {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    st.step();
+    for (const r of rigs) r.tick(dt, now);
+    st.renderer.render(st.scene, st.camera);
+    // 머리 위 이름표
+    const els = opts.labels();
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    rigs.forEach((r, i) => {
+      const el = els[i];
+      if (!el) return;
+      v.copy(r.headTop()).project(st.camera);
+      el.style.transform = `translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px) translate(-50%, -100%)`;
+      el.style.zIndex = String(i < front ? 2 : 1);
+    });
+    raf = requestAnimationFrame(loop);
+  };
+  raf = requestAnimationFrame(loop);
+  return {
+    setPose: (k) => rigs.forEach((r, i) => r.setPose(k, i * 0.12)),
+    front: st.front,
+    dispose: () => { cancelAnimationFrame(raf); for (const r of rigs) r.dispose(); st.dispose(); },
   };
 }

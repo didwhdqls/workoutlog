@@ -9,7 +9,8 @@ import { ExerciseDetail, Library, VariantDetail } from './pages/Exercises';
 import { History, HistoryList, WorkoutDetail } from './pages/History';
 import { Profile } from './pages/Profile';
 import { Friends, FriendProfile, PostDetail } from './pages/Friends';
-import { ChatList, ChatRoom } from './pages/Chat';
+import { ChatList, ChatRoom, GroupChatRoom } from './pages/Chat';
+import { GroupPage } from './pages/Groups';
 import { startPush } from './lib/push';
 import { syncPlanNotifications } from './lib/native';
 import { planAt } from './lib/plans';
@@ -97,6 +98,8 @@ function Shell() {
         <Route path="/friends/:uid/w/:wid" element={<PostDetail />} />
         <Route path="/chats" element={<ChatList />} />
         <Route path="/chats/:uid" element={<ChatRoom />} />
+        <Route path="/groups/:gid" element={<GroupPage />} />
+        <Route path="/groups/:gid/chat" element={<GroupChatRoom />} />
         <Route path="*" element={<Home />} />
       </Routes>
 
@@ -127,7 +130,7 @@ function Shell() {
                 to={t.to}
                 end={t.to === '/'}
                 // 프로그램 화면도 '루틴' 탭 안에 있음
-                className={({ isActive }) => (isActive || (t.to === '/routines' && location.pathname.startsWith('/programs')) || (t.to === '/history' && location.pathname === '/stats') || (t.to === '/friends' && (location.pathname.startsWith('/friends/') || location.pathname.startsWith('/chats'))) ? 'active' : '')}
+                className={({ isActive }) => (isActive || (t.to === '/routines' && location.pathname.startsWith('/programs')) || (t.to === '/history' && location.pathname === '/stats') || (t.to === '/friends' && (location.pathname.startsWith('/friends/') || location.pathname.startsWith('/chats') || location.pathname.startsWith('/groups'))) ? 'active' : '')}
               >
                 <span style={{ position: 'relative', display: 'inline-flex' }}>
                   <Icon name={t.icon} size={23} />

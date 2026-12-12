@@ -62,6 +62,11 @@ const ERROR_TEXT: Record<string, string> = {
   too_many_friends: '친구는 300명까지예요.',
   too_many_requests: '보낸 친구 요청이 너무 많아요. 수락을 기다리는 요청을 정리해 주세요.',
   too_big: '올릴 내용이 너무 커요.',
+  group_full: '그룹은 초대 중인 사람까지 6명이 최대예요.',
+  bad_group_name: '그룹 이름은 1~20자예요.',
+  not_member: '이 그룹 멤버가 아니에요.',
+  no_invite: '초대가 취소됐거나 이미 처리됐어요.',
+  too_many_groups: '그룹은 20개까지 들어갈 수 있어요.',
   bad_message: '메시지는 1000자까지예요.',
   too_fast: '메시지를 너무 빨리 보내고 있어요. 잠시 뒤에 보내 주세요.',
   bad_comment: '댓글은 1~300자예요.',
@@ -241,3 +246,26 @@ export interface ChatSummary {
   last: Message;
   unread: number;
 }
+
+// ─── 그룹 ───────────────────────────────────────────────────
+export interface GroupSummary {
+  id: string;
+  name: string;
+  members: SUser[];
+  unread: number;
+  last: { from: string; body: string; ref?: MessageRef | null; at: number } | null;
+}
+export interface GroupInvite {
+  id: string;
+  name: string;
+  from: SUser;
+  count: number;
+}
+export interface GroupDetail {
+  id: string;
+  name: string;
+  owner: string | null;
+  members: (SUser & { character: import('../character/types').CharacterShare | null })[];
+  invited: SUser[];
+}
+export const GROUP_MAX = 6;

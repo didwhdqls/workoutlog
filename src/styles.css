@@ -1863,3 +1863,34 @@ input.body-in {
 .sw.on {
   border-color: var(--accent);
 }
+
+/* 그룹 무대 이름표 */
+.stage-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  will-change: transform;
+}
+.stage-trophy {
+  font-size: 20px;
+  line-height: 1;
+  animation: trophy-pop 0.4s ease-out;
+}
+@keyframes trophy-pop {
+  from { transform: scale(0.3); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage-trophy { animation: none; }
+}
