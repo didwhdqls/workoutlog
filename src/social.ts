@@ -176,7 +176,7 @@ async function syncOnce() {
 
   // 캐릭터 (꾸미기 + 최근 7일 근육 단계 + 오늘 펌핑)
   const lv = characterLevels(d.workouts, ex);
-  const share: CharacterShare = { look: d.settings.character ?? DEFAULT_LOOK, lv: lv.levels, pump: lv.pump, day: dayKey(Date.now()) };
+  const share: CharacterShare = { look: d.settings.character ?? DEFAULT_LOOK, lv: lv.levels, pump: lv.pump, lean: Math.round(lv.lean * 100) / 100, day: dayKey(Date.now()) };
   const chh = hashOf(share);
   if (chh !== s.characterHash) {
     await call('wl_set_character', { p_data: share });

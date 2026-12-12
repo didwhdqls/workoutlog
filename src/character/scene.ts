@@ -8,6 +8,8 @@ import { PARTS, type Levels, type Look, type Part, type PoseKey, POSE_ORDER } fr
 export interface CharacterApi {
   setLevels: (lv: Levels) => void;
   setPump: (parts: Part[]) => void;
+  /** 체지방이 빠진 정도 0~1 (배·엉덩이·팔다리가 날씬해지고 근육 경계가 선명해짐) */
+  setLean: (l: number) => void;
   setLook: (look: Look) => void;
   setPose: (k: PoseKey) => void;
   nextPose: () => void;
@@ -184,11 +186,13 @@ const POSES: Record<PoseKey, () => Pose> = (() => {
 
 export function createCharacter(
   canvas: HTMLCanvasElement,
-  init: { look: Look; levels: Levels; pump: Part[]; interactive?: boolean; onPose?: (k: PoseKey) => void },
+  init: { look: Look; levels: Levels; pump: Part[]; lean?: number; interactive?: boolean; onPose?: (k: PoseKey) => void },
 ): CharacterApi {
   let look = init.look;
   let target: Levels = { ...init.levels };
   let pump = new Set<Part>(init.pump);
+  let leanTarget = init.lean ?? 0;
+  let lean = leanTarget;
 
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
@@ -267,21 +271,23 @@ export function createCharacter(
   const onHead = (x: number, y: number, lift = 0.005): V3 => [x, y, HEAD[2] * Math.sqrt(Math.max(0, 1 - (x / HEAD[0]) ** 2 - (y / HEAD[1]) ** 2)) + lift];
   const chestM = seg(torso, [0.6, 0.6, 0.47], [0, 1.34, 0], 0, 'chest', true);
   const bellyM = seg(torso, [0.66, 0.56, 0.53], [0, 0.95, 0], 0, 'belly', true);
-  seg(torso, [0.5, 0.32, 0.41], [0, 0.64, 0], 0, 'hips', true);
+  const hipsM = seg(torso, [0.5, 0.32, 0.41], [0, 0.64, 0], 0, 'hips', true);
+  const limbs: { m: T.Mesh; r: V3 }[] = [];
+  const limb = (m: T.Mesh, r: V3) => { limbs.push({ m, r }); return m; };
   const arms: { s: number; sh: T.Group; el: T.Group }[] = [];
   const legs: { s: number; hip: T.Group; kn: T.Group }[] = [];
   for (const s of [1, -1]) {
     const sh = grp(root, s * 0.6, 1.5, 0);
     sh.rotation.order = 'XZY';
-    seg(sh, [0.17, 0.37, 0.17], [0, -0.35, 0], s, 'upperArm');
+    limb(seg(sh, [0.17, 0.37, 0.17], [0, -0.35, 0], s, 'upperArm'), [0.17, 0.37, 0.17]);
     const el = grp(sh, 0, -0.68, 0);
-    seg(el, [0.15, 0.31, 0.15], [0, -0.29, 0], s, 'foreArm');
+    limb(seg(el, [0.15, 0.31, 0.15], [0, -0.29, 0], s, 'foreArm'), [0.15, 0.31, 0.15]);
     el.add(ell(0.17, 0.15, 0.16, body, 0, -0.64, 0.01));
     arms.push({ s, sh, el });
     const hip = grp(root, s * 0.27, 0.6, 0);
-    seg(hip, [0.22, 0.33, 0.22], [0, -0.25, 0], s, 'thigh');
+    limb(seg(hip, [0.22, 0.33, 0.22], [0, -0.25, 0], s, 'thigh'), [0.22, 0.33, 0.22]);
     const kn = grp(hip, 0, -0.55, 0);
-    seg(kn, [0.17, 0.29, 0.17], [0, -0.22, 0], s, 'shin');
+    limb(seg(kn, [0.17, 0.29, 0.17], [0, -0.22, 0], s, 'shin'), [0.17, 0.29, 0.17]);
     kn.add(ell(0.2, 0.1, 0.28, body, 0, -0.53, 0.07));
     legs.push({ s, hip, kn });
   }
@@ -291,7 +297,13 @@ export function createCharacter(
   const flexB = Object.fromEntries(PARTS.map(([k]) => [k, 0])) as Record<Part, number>;
   const effM = {} as Record<Part, number>, effD = {} as Record<Part, number>;
   const applyMus = () => {
-    for (const [k] of PARTS) { effM[k] = at(MASS, cur[k]) * (1 + flexB[k]); effD[k] = at(DEF, cur[k]) * (1 + flexB[k]); }
+    const defMul = 0.7 + 0.5 * lean;
+    for (const [k] of PARTS) {
+      effM[k] = at(MASS, cur[k]) * (1 + flexB[k]);
+      effD[k] = at(DEF, cur[k]) * (1 + flexB[k]) * defMul;
+    }
+    effM.abs *= 0.45 + 0.55 * lean;
+    effD.abs *= 0.3 + 0.8 * lean;
     for (const sg of segs) {
       const pos = sg.geo.attributes.position as T.BufferAttribute, col = sg.geo.attributes.color as T.BufferAttribute;
       const n = pos.count, pa = pos.array as Float32Array, ca = col.array as Float32Array;
@@ -417,6 +429,7 @@ export function createCharacter(
     for (const l of legs) { const t = P.leg(l.s); toward(l.hip.rotation, t.hip, k); toward(l.kn.rotation, t.kn, k); }
     let changed = dirty;
     dirty = false;
+    if (Math.abs(leanTarget - lean) > 0.002) { lean += (leanTarget - lean) * Math.min(1, dt * 4); changed = true; }
     for (const [p] of PARTS) {
       const d = (target[p] ?? 0) - cur[p];
       if (Math.abs(d) > 0.002) { cur[p] += d * Math.min(1, dt * 6); changed = true; }
@@ -429,8 +442,11 @@ export function createCharacter(
     torso.scale.set(1 + pc.wide, 1 + breathe, 1 + pc.wide * 0.5);
     headG.rotation.x = pc.head + pc.lean;
     headG.rotation.y = pc.hy;
-    bellyM.scale.set(0.66 * (1 - 0.09 * pc.vac), 0.56, 0.53 * (1 - 0.24 * pc.vac));
-    chestM.scale.set(0.6 * (1 + 0.04 * pc.vac), 0.6, 0.47 * (1 + 0.05 * pc.vac));
+    // 체지방: 배·엉덩이·팔다리 두께가 줄어듦 (베큠은 그 위에 더)
+    bellyM.scale.set(0.66 * (1 - 0.09 * pc.vac) * (1 - 0.15 * lean), 0.56 * (1 - 0.03 * lean), 0.53 * (1 - 0.24 * pc.vac) * (1 - 0.2 * lean));
+    chestM.scale.set(0.6 * (1 + 0.04 * pc.vac) * (1 - 0.03 * lean), 0.6, 0.47 * (1 + 0.05 * pc.vac) * (1 - 0.06 * lean));
+    hipsM.scale.set(0.5 * (1 - 0.1 * lean), 0.32, 0.41 * (1 - 0.12 * lean));
+    for (const { m, r } of limbs) m.scale.set(r[0] * (1 - 0.1 * lean), r[1], r[2] * (1 - 0.1 * lean));
     const cl = Math.cos(pc.lean), sl = Math.sin(pc.lean);
     headG.position.set(0, (2.06 + breathe * 0.6) * cl, 2.06 * sl);
     for (const a of arms) a.sh.position.set(a.s * 0.6, 1.5 * cl, 1.5 * sl);
@@ -449,6 +465,7 @@ export function createCharacter(
   return {
     setLevels: (lv) => { target = { ...lv }; },
     setPump: (parts) => { pump = new Set(parts); dirty = true; },
+    setLean: (l) => { leanTarget = Math.max(0, Math.min(1, l)); },
     setLook: (l) => {
       const faceChanged = l.face !== look.face;
       const gearChanged = l.head !== look.head || l.wrist !== look.wrist || l.belt !== look.belt;

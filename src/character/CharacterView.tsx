@@ -10,6 +10,7 @@ export default function CharacterView({
   look,
   levels,
   pump,
+  lean = 0,
   pose,
   onPose,
   height = 380,
@@ -18,6 +19,7 @@ export default function CharacterView({
   look: Look;
   levels: Levels;
   pump: Part[];
+  lean?: number;
   pose: PoseKey;
   onPose?: (k: PoseKey) => void;
   height?: number;
@@ -33,7 +35,7 @@ export default function CharacterView({
     if (!ref.current) return;
     let a: CharacterApi | null = null;
     try {
-      a = createCharacter(ref.current, { look, levels, pump, onPose: (k) => onPoseRef.current?.(k) });
+      a = createCharacter(ref.current, { look, levels, pump, lean, onPose: (k) => onPoseRef.current?.(k) });
       api.current = a;
     } catch {
       api.current = null;
@@ -48,6 +50,7 @@ export default function CharacterView({
   useEffect(() => api.current?.setLook(look), [look]);
   useEffect(() => api.current?.setLevels(levels), [levels]);
   useEffect(() => api.current?.setPump(pump), [pump]);
+  useEffect(() => api.current?.setLean(lean), [lean]);
   useEffect(() => api.current?.setPose(pose), [pose]);
   useEffect(() => { if (frontKey) api.current?.front(); }, [frontKey]);
 

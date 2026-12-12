@@ -1214,6 +1214,7 @@ export function FriendProfile() {
                 look={sanitizeLook(p.character.look)}
                 levels={p.character.lv ?? {}}
                 pump={p.character.day === dayKey(Date.now()) ? (p.character.pump ?? []) : []}
+                lean={typeof p.character.lean === 'number' ? p.character.lean : 0}
                 height={320}
               />
             </>

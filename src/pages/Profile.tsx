@@ -6,7 +6,7 @@ import { characterLevels } from '../lib/characterLevels';
 import { socialReady } from '../lib/socialApi';
 import { useSocial } from '../social';
 import { useMaps, useStore } from '../store';
-import { COLORS, DEFAULT_LOOK, FACES, growthLabel, HEADS, MAX_WEEKS, PARTS, POSE_NAME, POSE_ORDER, WEEKLY_TARGET, type Look, type PoseKey } from '../character/types';
+import { COLORS, DEFAULT_LOOK, FACES, growthLabel, HEADS, LEAN_WEEKLY_SETS, LEAN_WEEKS, leanLabel, MAX_WEEKS, PARTS, POSE_NAME, POSE_ORDER, WEEKLY_TARGET, type Look, type PoseKey } from '../character/types';
 import { PhotoPicker } from './Friends';
 import { AccountSection } from './Settings';
 
@@ -18,11 +18,13 @@ export function CharacterStage({
   look,
   levels,
   pump,
+  lean = 0,
   height = 380,
 }: {
   look: Look;
   levels: ReturnType<typeof characterLevels>['levels'];
   pump: ReturnType<typeof characterLevels>['pump'];
+  lean?: number;
   height?: number;
 }) {
   const [pose, setPose] = useState<PoseKey>('relax');
@@ -32,7 +34,7 @@ export function CharacterStage({
     <>
       <div className="char-stage">
         <Suspense fallback={<div className="char-loading" style={{ height }}>캐릭터 불러오는 중…</div>}>
-          <CharacterView look={look} levels={levels} pump={pump} pose={pose} onPose={setPose} height={height} frontKey={front} />
+          <CharacterView look={look} levels={levels} pump={pump} lean={lean} pose={pose} onPose={setPose} height={height} frontKey={front} />
         </Suspense>
         <div className="char-tools">
           <button className="btn soft sm" onClick={next}>
@@ -113,13 +115,28 @@ export function Profile() {
         )
       )}
 
-      <CharacterStage look={look} levels={char.levels} pump={char.pump} />
+      <CharacterStage look={look} levels={char.levels} pump={char.pump} lean={char.lean} />
 
       <div className="section-title">
         근육 성장
         <span className="tiny muted">{trained ? `${trained}개 부위 성장 중` : '운동하면 그 부위 근육이 붙어요'}</span>
       </div>
       <div className="card">
+        <div style={{ padding: '2px 0 10px', marginBottom: 6, borderBottom: '1px solid var(--line)' }}>
+          <div className="row small" style={{ gap: 8 }}>
+            <span style={{ width: 72, fontWeight: 600 }}>체지방</span>
+            <Meter value={char.lean} />
+            <span className="tiny tnum" style={{ width: 64, textAlign: 'right', fontWeight: 700 }}>
+              {leanLabel(char.lean)}
+            </span>
+          </div>
+          <div className="tiny muted tnum" style={{ marginLeft: 80 }}>
+            이번 주 전체 {char.weekTotal}/{LEAN_WEEKLY_SETS}세트{char.weekTotal >= LEAN_WEEKLY_SETS ? ' ✓' : ''} · 꾸준히 {Math.round(char.leanWeeks * 10) / 10}/{LEAN_WEEKS}주
+          </div>
+          <div className="tiny faint" style={{ marginLeft: 80, marginTop: 2 }}>
+            꾸준히 운동할수록 지방이 빠져서 몸이 날씬해지고 근육 경계(특히 복근)가 선명해져요.
+          </div>
+        </div>
         {PARTS.map(([k, name]) => {
           const g = char.growth[k];
           const n = char.weekSets[k];
@@ -131,13 +148,7 @@ export function Profile() {
                   {name}
                   {char.pump.includes(k) && ' 🔥'}
                 </span>
-                <span className="grow" style={{ display: 'flex', gap: 3 }}>
-                  {Array.from({ length: MAX_WEEKS }, (_, i) => (
-                    <span key={i} style={{ flex: 1, height: 7, borderRadius: 4, background: 'var(--surface-2)', overflow: 'hidden' }}>
-                      <span style={{ display: 'block', height: '100%', width: `${Math.max(0, Math.min(1, g - i)) * 100}%`, background: 'var(--accent)' }} />
-                    </span>
-                  ))}
-                </span>
+                <Meter value={g / MAX_WEEKS} />
                 <span className="tiny tnum" style={{ width: 64, textAlign: 'right', fontWeight: 700 }}>
                   {growthLabel(g)}
                 </span>
@@ -149,8 +160,8 @@ export function Profile() {
           );
         })}
         <p className="tiny faint" style={{ margin: '8px 0 0', lineHeight: 1.5 }}>
-          한 주(최근 7일) 동안 그 부위 목표 세트를 채우면 1주만큼 자라요. 일부만 하면 한 만큼만 자라고, 4주를 쌓으면 최대예요. 한 주를 통째로 쉬면 0.5주씩
-          줄어들어요. 보조로 쓴 부위는 0.5세트로 세요. 🔥 = 오늘 운동한 부위(펌핑).
+          한 주(최근 7일) 동안 그 부위 목표 세트를 채우면 1주만큼 자라요. 일부만 하면 한 만큼만 자라고, {MAX_WEEKS}주(약 3개월)를 쌓으면 최대예요. 한 주를
+          통째로 쉬면 1주씩 줄어들어요. 보조로 쓴 부위는 0.5세트로 세요. 막대 눈금은 1·2·3개월이에요. 🔥 = 오늘 운동한 부위(펌핑).
         </p>
       </div>
 
@@ -208,5 +219,17 @@ export function Profile() {
 
       {goalOpen && me && <GoalSheet user={me} onClose={() => setGoalOpen(false)} />}
     </div>
+  );
+}
+
+/** 0~1 막대 (1·2·3개월 눈금) */
+function Meter({ value }: { value: number }) {
+  return (
+    <span className="grow" style={{ position: 'relative', height: 8, borderRadius: 4, background: 'var(--surface-2)', overflow: 'hidden' }}>
+      <span style={{ position: 'absolute', inset: 0, width: `${Math.max(0, Math.min(1, value)) * 100}%`, background: 'var(--accent)', borderRadius: 4 }} />
+      {[1, 2].map((i) => (
+        <span key={i} style={{ position: 'absolute', top: 0, bottom: 0, left: `${(i / 3) * 100}%`, width: 2, background: 'var(--surface)' }} />
+      ))}
+    </span>
   );
 }

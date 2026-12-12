@@ -19,8 +19,11 @@ export const PART_LABEL = Object.fromEntries(PARTS) as Record<Part, string>;
 /** 부위별 단계 0~3 (소수 가능: 근육이 조금씩 커짐) */
 export type Levels = Partial<Record<Part, number>>;
 
-/** 최대가 되기까지 쌓아야 하는 주 수 */
-export const MAX_WEEKS = 4;
+/** 최대가 되기까지 쌓아야 하는 주 수 (약 3개월) */
+export const MAX_WEEKS = 13;
+/** 체지방이 가장 많이 빠지려면 꾸준히 운동한 주 수 (약 3개월). 한 주 전체 세트가 이만큼이면 그 주는 꽉 채운 것 */
+export const LEAN_WEEKS = 13;
+export const LEAN_WEEKLY_SETS = 20;
 /** 부위별 한 주 목표 세트 (보조로 쓴 부위는 0.5세트로 셈). 채우면 그 주 성장 +1주 */
 export const WEEKLY_TARGET: Record<Part, number> = {
   chest: 8,
@@ -35,8 +38,13 @@ export const WEEKLY_TARGET: Record<Part, number> = {
   hamstrings: 6,
   calves: 6,
 };
-/** 성장 주 수(0~4) → 이름 */
-export const growthLabel = (g: number) => (g < 0.5 ? '기본' : g < 1.5 ? '조금' : g < 2.5 ? '보통' : g < 3.5 ? '큼' : '최대');
+/** 성장 주 수(0~13) → 이름 */
+export const growthLabel = (g: number) => {
+  const f = g / MAX_WEEKS;
+  return f < 0.04 ? '기본' : f < 0.25 ? '조금' : f < 0.5 ? '보통' : f < 0.75 ? '큼' : f < 0.97 ? '거의 최대' : '최대';
+};
+/** 체지방 빠진 정도(0~1) → 이름 */
+export const leanLabel = (l: number) => (l < 0.15 ? '말랑' : l < 0.4 ? '보통' : l < 0.7 ? '탄탄' : l < 0.95 ? '슬림' : '선명');
 
 export type Face = 'happy' | 'dots' | 'sparkle' | 'sleepy';
 export type HeadGear = 'none' | 'band' | 'cap' | 'glasses';
@@ -87,6 +95,8 @@ export interface CharacterShare {
   lv: Levels;
   /** 오늘 운동한 부위 (펌핑) */
   pump: Part[];
+  /** 체지방이 빠진 정도 0~1 */
+  lean?: number;
   /** 계산한 날 'YYYY-MM-DD' (오래된 펌핑은 안 보여 줌) */
   day: string;
 }
