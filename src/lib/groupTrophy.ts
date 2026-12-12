@@ -1,11 +1,14 @@
-import type { Levels, Part, PoseKey } from '../character/types';
+import { PARTS, type Levels, type Part, type PoseKey } from '../character/types';
 
 /** 포즈마다 보는 근육 (순위 정할 때) */
 const JUDGE: Record<Exclude<PoseKey, 'relax'>, Part[]> = {
+  lu: PARTS.map((p) => p[0]),
   fdb: ['biceps', 'delts'],
   fls: ['lats'],
   sc: ['chest', 'biceps'],
   bdb: ['lats', 'biceps', 'hamstrings', 'calves'],
+  bls: ['lats', 'delts'],
+  st: ['triceps', 'chest', 'calves'],
   mm: ['chest', 'delts', 'forearms'],
   ant: ['abs', 'quads'],
 };

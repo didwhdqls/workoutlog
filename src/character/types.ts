@@ -106,14 +106,18 @@ export const SHOES: [string, string][] = [['', '맨발'], ['#ffffff', '흰색'],
 // 예전 이름 호환
 export const FACES = EYES;
 
-export type PoseKey = 'relax' | 'fdb' | 'fls' | 'sc' | 'bdb' | 'mm' | 'ant';
-export const POSE_ORDER: Exclude<PoseKey, 'relax'>[] = ['fdb', 'fls', 'sc', 'bdb', 'mm', 'ant'];
+export type PoseKey = 'relax' | 'lu' | 'fdb' | 'fls' | 'sc' | 'bdb' | 'bls' | 'st' | 'ant' | 'mm';
+// 규정 포즈 순서 (라인업 → 7가지) + 모스트 머스큘러
+export const POSE_ORDER: Exclude<PoseKey, 'relax'>[] = ['lu', 'fdb', 'fls', 'sc', 'bdb', 'bls', 'st', 'ant', 'mm'];
 export const POSE_NAME: Record<PoseKey, string> = {
   relax: '편하게',
+  lu: '라인업',
   fdb: '프론트 더블 바이셉스',
   fls: '프론트 랫 스프레드',
   sc: '사이드 체스트',
   bdb: '백 더블 바이셉스',
+  bls: '백 랫 스프레드',
+  st: '사이드 트라이셉스',
   mm: '모스트 머스큘러',
   ant: '앱도미널 앤 싸이',
 };

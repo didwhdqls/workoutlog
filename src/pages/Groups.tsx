@@ -217,7 +217,7 @@ export function GroupPage() {
     void load();
   }, [load]);
 
-  // 포즈다운: 규정 포즈 6가지를 차례로 (3.5초씩), 끝나면 편하게
+  // 포즈다운: 라인업과 규정 포즈를 차례로 (3.5초씩), 끝나면 편하게
   useEffect(() => {
     clearInterval(timer.current);
     if (!posedown) return;
@@ -307,7 +307,7 @@ export function GroupPage() {
             <button className={'btn sm ' + (posedown ? 'primary' : 'soft')} onClick={() => setPosedown((v) => !v)}>
               🏆 {posedown ? '포즈다운 멈추기' : '포즈다운'}
             </button>
-            <span className="tiny muted grow">6가지 포즈를 차례로 하고, 포즈마다 그 근육이 큰 순서로 🥇🥈🥉</span>
+            <span className="tiny muted grow">라인업부터 규정 포즈를 차례로 하고, 포즈마다 그 근육이 큰 순서로 🥇🥈🥉</span>
           </div>
           <div className="chips" style={{ marginBottom: 6 }}>
             {POSE_ORDER.map((k) => (
