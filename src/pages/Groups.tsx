@@ -263,6 +263,8 @@ export function GroupPage() {
   };
 
   const room = g ? GROUP_MAX - g.members.length - g.invited.length : 0;
+  // 한 줄로 서니까 사람이 많을수록 무대를 낮게 (가로가 넓어져 캐릭터가 덜 작아짐)
+  const stageH = !g || g.members.length <= 3 ? 400 : g.members.length === 4 ? 340 : 300;
   return (
     <div className="page">
       <div className="page-head">
@@ -282,7 +284,7 @@ export function GroupPage() {
       {g && (
         <>
           <div className="char-stage">
-            <Suspense fallback={<div className="char-loading" style={{ height: 400 }}>무대 준비 중…</div>}>
+            <Suspense fallback={<div className="char-loading" style={{ height: stageH }}>무대 준비 중…</div>}>
               <GroupStageView
                 key={g.members.map((m) => m.id).join(',')}
                 members={members}
@@ -291,6 +293,7 @@ export function GroupPage() {
                 pose={pose}
                 frontKey={front}
                 onTap={next}
+                height={stageH}
               />
             </Suspense>
             <div className="char-tools">

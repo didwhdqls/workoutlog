@@ -414,6 +414,7 @@ function makeRig(init: RigInit): Rig {
     }
     const mp = onHead(0, -0.1);
     const mg = place(new T.Group(), mp);
+    face.add(mg);
     const at = (m: T.Mesh, x = 0, y = 0, z = 0) => { m.position.set(x, y, z); mg.add(m); return m; };
     if (mouth === 'smile' || mouth === 'tongue') { const m = at(new T.Mesh(new T.TorusGeometry(0.04, 0.011, 8, 20, PI), dark)); m.rotation.z = PI; }
     if (mouth === 'tongue') { const t = at(new T.Mesh(SPH, pink), 0, -0.045, 0.004); t.scale.set(0.022, 0.026, 0.01); }
@@ -744,7 +745,7 @@ export interface GroupStageApi {
 }
 
 /**
- * 그룹 무대: 멤버 캐릭터들이 나란히 섬 (4명 이상이면 앞뒤 두 줄).
+ * 그룹 무대: 멤버 캐릭터들이 한 줄로 나란히 섬.
  * labels: 각 멤버 머리 위에 따라다닐 HTML 요소 (닉네임·🏆), 순서는 members와 같음.
  */
 export function createGroupStage(
@@ -755,8 +756,9 @@ export function createGroupStage(
   const n = members.length;
   // 가장 넓은 포즈(더블 바이셉스)에서도 팔이 안 겹치게
   const GAP = 2.75;
-  const front = n <= 3 ? n : Math.ceil(n / 2);
-  const back = n - front;
+  // 모두 한 줄로 나란히 (앞뒤로 서면 뒷사람이 가려짐)
+  const front = n;
+  const back = 0;
   const width = (Math.max(front, back) - 1) * GAP;
   const depth = back > 0 ? 1.8 : 0;
   const st = makeStage(canvas, { width, depth, onTap: opts.onTap });
