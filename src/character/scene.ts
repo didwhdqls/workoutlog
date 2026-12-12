@@ -585,11 +585,12 @@ export function createGroupStage(
   opts: { labels: () => (HTMLElement | null)[]; onTap?: () => void },
 ): GroupStageApi {
   const n = members.length;
-  const GAP = 1.75;
+  // 가장 넓은 포즈(더블 바이셉스)에서도 팔이 안 겹치게
+  const GAP = 2.75;
   const front = n <= 3 ? n : Math.ceil(n / 2);
   const back = n - front;
   const width = (Math.max(front, back) - 1) * GAP;
-  const depth = back > 0 ? 1.4 : 0;
+  const depth = back > 0 ? 1.8 : 0;
   const st = makeStage(canvas, { width, depth, onTap: opts.onTap });
   const rigs = members.map((m, i) => {
     const r = makeRig({ ...m, low: true });
