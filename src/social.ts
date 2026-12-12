@@ -5,7 +5,7 @@ import { rpc, socialReady, SocialError, type AuthResult, type SUser } from './li
 import { hashOf, postData, programData, routineData, SHARE_DAYS, workoutShared } from './lib/socialData';
 import { useStore } from './store';
 import { characterLevels } from './lib/characterLevels';
-import { DEFAULT_LOOK, type CharacterShare } from './character/types';
+import { sanitizeLook, type CharacterShare } from './character/types';
 import { dayKey } from './lib/calendar';
 import { setAvatarFetcher } from './lib/avatar';
 
@@ -176,7 +176,7 @@ async function syncOnce() {
 
   // 캐릭터 (꾸미기 + 최근 7일 근육 단계 + 오늘 펌핑)
   const lv = characterLevels(d.workouts, ex);
-  const share: CharacterShare = { look: d.settings.character ?? DEFAULT_LOOK, lv: lv.levels, pump: lv.pump, lean: Math.round(lv.lean * 100) / 100, day: dayKey(Date.now()) };
+  const share: CharacterShare = { look: sanitizeLook(d.settings.character), lv: lv.levels, pump: lv.pump, lean: Math.round(lv.lean * 100) / 100, day: dayKey(Date.now()) };
   const chh = hashOf(share);
   if (chh !== s.characterHash) {
     await call('wl_set_character', { p_data: share });

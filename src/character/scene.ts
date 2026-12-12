@@ -212,7 +212,8 @@ function makeRig(init: RigInit): Rig {
   const lo = !!init.low;
 
   const body = new T.MeshPhysicalMaterial({ color: look.color, roughness: 0.42, metalness: 0, clearcoat: 0.55, clearcoatRoughness: 0.35 });
-  const bodyV = new T.MeshPhysicalMaterial({ color: look.color, roughness: 0.36, metalness: 0, clearcoat: 0.55, clearcoatRoughness: 0.35, vertexColors: true });
+  const bodyV = new T.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.36, metalness: 0, clearcoat: 0.55, clearcoatRoughness: 0.35, vertexColors: true });
+  const skinC = new T.Color(look.color), topC = new T.Color();
   const dark = new T.MeshStandardMaterial({ color: 0x1d2027, roughness: 0.35 });
   const white = new T.MeshBasicMaterial({ color: 0xffffff });
   const blush = new T.MeshStandardMaterial({ color: 0xff9aa8, roughness: 0.8, transparent: true, opacity: 0.55 });
@@ -229,6 +230,7 @@ function makeRig(init: RigInit): Rig {
   const grp = (parent: T.Object3D, x = 0, y = 0, z = 0) => { const g = new T.Group(); g.position.set(x, y, z); parent.add(g); return g; };
 
   const segs: Seg[] = [];
+  const shapeName = new Map<Seg, string>();
   const seg = (parent: T.Object3D, r: V3, pos: V3, side: number, shape: string, hi = false) => {
     const geo = lo ? new T.SphereGeometry(1, hi ? 72 : 48, hi ? 54 : 36) : new T.SphereGeometry(1, hi ? 120 : 84, hi ? 90 : 64);
     geo.rotateY(-PI / 2);
@@ -247,7 +249,9 @@ function makeRig(init: RigInit): Rig {
     m.scale.set(...r);
     m.position.set(...pos);
     parent.add(m);
-    segs.push({ geo, base, ang, dup, side, shape: SHAPES[shape] });
+    const sg: Seg = { geo, base, ang, dup, side, shape: SHAPES[shape] };
+    segs.push(sg);
+    shapeName.set(sg, shape);
     return m;
   };
 
@@ -282,6 +286,39 @@ function makeRig(init: RigInit): Rig {
     legs.push({ s, hip, kn });
   }
 
+  // ── 상의: 몸 표면 색만 바꿔서 근육 모양을 그대로 따라감 ──
+  const TOP_COLOR: Record<string, number> = { tank: 0x2f3441, crop: 0x5b7cfa, singlet: 0xe5484d };
+  const covered = (shape: string, t: number, p: number): boolean => {
+    const top = look.top;
+    if (top === 'none') return false;
+    const at = Math.abs(t), side = Math.abs(Math.abs(t) - PI / 2);
+    if (shape === 'chest') {
+      if (top === 'crop') return p < 0.78;
+      const front = at < PI / 2;
+      const neck = front ? (top === 'singlet' ? 0.45 : 0.55) : 0.7;
+      const arm = side < (top === 'singlet' ? 0.6 : 0.5) && p > (top === 'singlet' ? -0.1 : 0.05);
+      // 어깨끈: 앞뒤로 두 줄씩
+      const sw = top === 'singlet' ? 0.13 : 0.18;
+      const strap = Math.min(Math.abs(at - 0.62), Math.abs(at - (PI - 0.62))) < sw;
+      return (p < neck && !arm) || (strap && p > -0.2);
+    }
+    if (shape === 'belly') return top === 'crop' ? p > 0.35 : true;
+    if (shape === 'hips') return top === 'singlet' ? true : top === 'tank' ? p > 0.25 : false;
+    if (shape === 'upperArm') return top === 'crop' && p > 0.45;
+    return false;
+  };
+  const masks = new Map<Seg, Uint8Array>();
+  const buildMasks = () => {
+    topC.set(TOP_COLOR[look.top] ?? 0xffffff);
+    for (const sg of segs) {
+      const name = shapeName.get(sg)!;
+      const n = sg.ang.length / 2, m = new Uint8Array(n);
+      for (let i = 0; i < n; i++) m[i] = covered(name, sg.ang[i * 2], sg.ang[i * 2 + 1]) ? 1 : 0;
+      masks.set(sg, m);
+    }
+  };
+  const topMask = (sg: Seg, i: number) => masks.get(sg)?.[i] ?? 0;
+
   // ── 근육 ──
   const cur = Object.fromEntries(PARTS.map(([k]) => [k, target[k] ?? 0])) as Record<Part, number>;
   const flexB = Object.fromEntries(PARTS.map(([k]) => [k, 0])) as Record<Part, number>;
@@ -315,8 +352,9 @@ function makeRig(init: RigInit): Rig {
         const f = 1 + d;
         pa[i * 3] = sg.base[i * 3] * f; pa[i * 3 + 1] = sg.base[i * 3 + 1] * f; pa[i * 3 + 2] = sg.base[i * 3 + 2] * f;
         const ao = 1 - Math.min(0.45, groove * 8);
-        const pw = Math.min(1, pm * 7);
-        ca[i * 3] = ao * (1 + (PUMP[0] - 1) * pw); ca[i * 3 + 1] = ao * (1 + (PUMP[1] - 1) * pw); ca[i * 3 + 2] = ao * (1 + (PUMP[2] - 1) * pw);
+        const pw = topMask(sg, i) > 0.5 ? 0 : Math.min(1, pm * 7);
+        const c = topMask(sg, i) > 0.5 ? topC : skinC;
+        ca[i * 3] = c.r * ao * (1 + (PUMP[0] - 1) * pw); ca[i * 3 + 1] = c.g * ao * (1 + (PUMP[1] - 1) * pw); ca[i * 3 + 2] = c.b * ao * (1 + (PUMP[2] - 1) * pw);
       }
       pos.needsUpdate = true; col.needsUpdate = true;
       sg.geo.computeVertexNormals();
@@ -326,50 +364,178 @@ function makeRig(init: RigInit): Rig {
     }
   };
 
-  // ── 얼굴 ──
+  // ── 얼굴 (눈·입·볼·땀). 포즈 중에는 힘주는 표정 ──
   const face = grp(headG);
-  const place = (m: T.Mesh, p: V3, dy = 0) => { m.position.set(p[0], p[1] + dy, p[2]); m.lookAt(p[0] * 3, (p[1] + dy) * 3, p[2] * 3); return m; };
+  const gold = new T.MeshStandardMaterial({ color: 0xffc83d, metalness: 0.75, roughness: 0.3 });
+  const cloth = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
+  const red = new T.MeshStandardMaterial({ color: 0xe5484d, roughness: 0.6 });
+  const pink = new T.MeshStandardMaterial({ color: 0xff7a8a, roughness: 0.6 });
+  const sky = new T.MeshStandardMaterial({ color: 0x8fd3ff, roughness: 0.2, transparent: true, opacity: 0.85 });
+  const glassDark = new T.MeshPhysicalMaterial({ color: 0x15171c, roughness: 0.1, metalness: 0.3, clearcoat: 1 });
+  const shoeM = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55 });
+  const extra = [gold, cloth, red, pink, sky, glassDark, shoeM];
+  const place = <O extends T.Object3D>(m: O, p: V3, dy = 0) => { m.position.set(p[0], p[1] + dy, p[2]); m.lookAt(p[0] * 3, (p[1] + dy) * 3, p[2] * 3); return m; };
+  const shapeGeo = (pts: [number, number][], depth = 0.012) => {
+    const sh = new T.Shape(); pts.forEach(([x, y], i) => (i ? sh.lineTo(x, y) : sh.moveTo(x, y))); sh.closePath();
+    return new T.ExtrudeGeometry(sh, { depth, bevelEnabled: false });
+  };
+  const heartPts: [number, number][] = Array.from({ length: 40 }, (_, i) => {
+    const t = (i / 40) * 2 * PI;
+    return [(16 * Math.sin(t) ** 3) / 17, (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 17];
+  });
+  const starPts: [number, number][] = Array.from({ length: 10 }, (_, i) => { const r = i % 2 ? 0.45 : 1, t = PI / 2 + (i * PI) / 5; return [Math.cos(t) * r, Math.sin(t) * r]; });
+  let facePosing = false;
   const buildFace = () => {
     face.clear();
+    const eyes = facePosing ? 'fierce' : look.face;
+    const mouth = facePosing ? 'grit' : look.mouth;
     for (const s of [1, -1]) {
-      const b = new T.Mesh(SPH, blush); b.scale.set(0.07, 0.04, 0.02); face.add(place(b, onHead(s * 0.24, -0.08, -0.01)));
+      if (look.blush) { const b = new T.Mesh(SPH, blush); b.scale.set(0.07, 0.04, 0.02); face.add(place(b, onHead(s * 0.24, -0.08, -0.01))); }
       const e = onHead(s * 0.13, 0.04);
-      if (look.face === 'dots') { const m = new T.Mesh(SPH, dark); m.scale.set(0.045, 0.055, 0.025); face.add(place(m, e)); }
-      if (look.face === 'sparkle') {
-        const m = new T.Mesh(SPH, dark); m.scale.set(0.065, 0.08, 0.03); face.add(place(m, e));
+      const dot = (sx = 0.045, sy = 0.055) => { const m = new T.Mesh(SPH, dark); m.scale.set(sx, sy, 0.025); return place(m, e); };
+      const arc = (flip = false) => { const m = place(new T.Mesh(new T.TorusGeometry(0.05, 0.013, 8, 24, PI), dark), e, -0.01); if (flip) m.rotateZ(PI); return m; };
+      const brow = (ang: number, dy: number) => { const m = place(new T.Mesh(new T.BoxGeometry(0.09, 0.018, 0.014), dark), onHead(s * 0.13, 0.04 + dy, 0.01)); m.rotateZ(ang); return m; };
+      if (eyes === 'dots') face.add(dot());
+      if (eyes === 'sparkle') {
+        face.add(dot(0.065, 0.08));
         const h = new T.Mesh(SPH, white); h.scale.set(0.02, 0.022, 0.01); h.position.set(e[0] + 0.022, e[1] + 0.03, e[2] + 0.022); face.add(h);
       }
-      if (look.face === 'happy' || look.face === 'sleepy') {
-        const arc = place(new T.Mesh(new T.TorusGeometry(0.05, 0.013, 8, 24, PI), dark), e, -0.01);
-        if (look.face === 'sleepy') arc.rotateZ(PI);
-        face.add(arc);
+      if (eyes === 'happy') face.add(arc());
+      if (eyes === 'sleepy') face.add(arc(true));
+      if (eyes === 'wink') face.add(s > 0 ? arc() : dot());
+      if (eyes === 'fierce') { face.add(dot(0.04, 0.045)); face.add(brow(s * 0.42, 0.075)); }
+      if (eyes === 'glare') { face.add(dot(0.05, 0.022)); face.add(brow(-s * 0.08, 0.05)); }
+      if (eyes === 'surprised') {
+        face.add(place(new T.Mesh(new T.TorusGeometry(0.05, 0.011, 8, 28), dark), e));
+        const p = new T.Mesh(SPH, dark); p.scale.set(0.018, 0.018, 0.01); face.add(place(p, onHead(s * 0.13, 0.04, 0.01)));
       }
+      if (eyes === 'heart') { const m = place(new T.Mesh(shapeGeo(heartPts), red), e); m.scale.setScalar(0.055); face.add(m); }
+      if (eyes === 'star') { const m = place(new T.Mesh(shapeGeo(starPts), gold), e); m.scale.setScalar(0.06); face.add(m); }
     }
-    if (look.face !== 'sleepy') { const m = place(new T.Mesh(new T.TorusGeometry(0.04, 0.011, 8, 20, PI), dark), onHead(0, -0.1)); m.rotateZ(PI); face.add(m); }
-    else { const o = new T.Mesh(SPH, dark); o.scale.set(0.022, 0.018, 0.01); face.add(place(o, onHead(0, -0.12))); }
+    const mp = onHead(0, -0.1);
+    const mg = place(new T.Group(), mp);
+    const at = (m: T.Mesh, x = 0, y = 0, z = 0) => { m.position.set(x, y, z); mg.add(m); return m; };
+    if (mouth === 'smile' || mouth === 'tongue') { const m = at(new T.Mesh(new T.TorusGeometry(0.04, 0.011, 8, 20, PI), dark)); m.rotation.z = PI; }
+    if (mouth === 'tongue') { const t = at(new T.Mesh(SPH, pink), 0, -0.045, 0.004); t.scale.set(0.022, 0.026, 0.01); }
+    if (mouth === 'grin') {
+      at(new T.Mesh(new T.CircleGeometry(0.05, 24, PI, PI), white), 0, 0, 0.003);
+      const o = at(new T.Mesh(new T.TorusGeometry(0.05, 0.009, 8, 24, PI), dark)); o.rotation.z = PI;
+      at(new T.Mesh(new T.BoxGeometry(0.1, 0.009, 0.006), dark), 0, 0, 0.004);
+    }
+    if (mouth === 'grit') {
+      at(new T.Mesh(new T.BoxGeometry(0.12, 0.05, 0.008), white));
+      at(new T.Mesh(new T.BoxGeometry(0.12, 0.006, 0.01), dark), 0, 0, 0.002);
+      for (const x of [-0.04, 0, 0.04]) at(new T.Mesh(new T.BoxGeometry(0.005, 0.05, 0.01), dark), x, 0, 0.002);
+      const edge = at(new T.Mesh(new T.TorusGeometry(0.064, 0.007, 6, 4), dark), 0, 0, 0.001); edge.scale.set(1, 0.42, 1); edge.rotation.z = PI / 4;
+    }
+    if (mouth === 'o') at(new T.Mesh(new T.TorusGeometry(0.022, 0.009, 8, 20), dark));
+    if (mouth === 'flat') at(new T.Mesh(new T.BoxGeometry(0.07, 0.011, 0.008), dark));
+    if (look.sweat) {
+      const d = new T.Group();
+      const ball = new T.Mesh(SPH, sky); ball.scale.setScalar(0.035); d.add(ball);
+      const tip = new T.Mesh(new T.ConeGeometry(0.03, 0.06, 16), sky); tip.position.y = 0.04; d.add(tip);
+      face.add(place(d, onHead(0.31, 0.16, 0.0)));
+    }
   };
 
   // ── 소품 ──
   const gear = grp(turnG);
+  const neckG = grp(torso);
   let gearParts: T.Object3D[] = [];
+  const attach = (parent: T.Object3D, o: T.Object3D) => { parent.add(o); gearParts.push(o); return o; };
   const buildGear = () => {
     for (const p of gearParts) p.parent?.remove(p);
     gearParts = [];
     gear.clear();
+    neckG.clear();
     const H = new T.Group(); H.position.copy(headG.position); gear.add(H);
+    const hemi = (m: T.Material, sx: number, sy: number, sz: number, y: number) => { const c = shade(new T.Mesh(new T.SphereGeometry(1, 40, 20, 0, PI * 2, 0, PI / 2), m)); c.scale.set(sx, sy, sz); c.position.y = y; return c; };
+    // 머리
     if (look.head === 'band') { const b = shade(new T.Mesh(new T.TorusGeometry(1, 0.085, 14, 60), acc)); b.scale.set(0.402, 0.392, 0.42); b.rotation.x = PI / 2; b.position.y = 0.15; H.add(b); }
     if (look.head === 'cap') {
-      const c = shade(new T.Mesh(new T.SphereGeometry(1, 40, 20, 0, PI * 2, 0, PI / 2), acc)); c.scale.set(0.415, 0.36, 0.405); c.position.y = 0.07; H.add(c);
+      H.add(hemi(acc, 0.415, 0.36, 0.405, 0.07));
       const br = shade(new T.Mesh(new T.CylinderGeometry(0.24, 0.24, 0.03, 32, 1, false, -PI / 2, PI), acc)); br.scale.set(1.2, 1, 1.15); br.position.set(0, 0.09, 0.3); br.rotation.x = 0.12; H.add(br);
     }
-    if (look.head === 'glasses') {
+    if (look.head === 'beanie') {
+      H.add(hemi(acc2, 0.415, 0.38, 0.405, 0.13));
+      const rim = shade(new T.Mesh(new T.TorusGeometry(1, 0.07, 12, 48), acc2)); rim.scale.set(0.395, 0.39, 0.385); rim.rotation.x = PI / 2; rim.position.y = 0.16; H.add(rim);
+      const pom = shade(new T.Mesh(SPH, red)); pom.scale.setScalar(0.09); pom.position.y = 0.53; H.add(pom);
+    }
+    if (look.head === 'bandana') {
+      H.add(hemi(red, 0.41, 0.33, 0.4, 0.08));
+      for (const s of [1, -1]) { const k = shade(new T.Mesh(SPH, red)); k.scale.set(0.06, 0.045, 0.08); k.position.set(s * 0.06, 0.12, -0.42); k.rotation.y = s * 0.6; H.add(k); }
+    }
+    if (look.head === 'headset') {
+      const band = shade(new T.Mesh(new T.TorusGeometry(0.43, 0.028, 8, 40, PI), acc2)); band.position.y = 0.03; H.add(band);
+      for (const s of [1, -1]) {
+        const cup = shade(new T.Mesh(new T.CylinderGeometry(0.11, 0.11, 0.08, 24), acc2)); cup.rotation.z = PI / 2; cup.position.set(s * 0.42, 0, 0); H.add(cup);
+        const pad = shade(new T.Mesh(new T.CylinderGeometry(0.08, 0.08, 0.02, 24), acc)); pad.rotation.z = PI / 2; pad.position.set(s * 0.465, 0, 0); H.add(pad);
+      }
+    }
+    if (look.head === 'crown') {
+      const ring = shade(new T.Mesh(new T.CylinderGeometry(0.21, 0.23, 0.1, 24, 1, true), gold)); ring.position.y = 0.36; H.add(ring);
+      for (let i = 0; i < 5; i++) { const a = (i / 5) * PI * 2; const c = shade(new T.Mesh(new T.ConeGeometry(0.045, 0.12, 8), gold)); c.position.set(Math.sin(a) * 0.21, 0.46, Math.cos(a) * 0.21); H.add(c); }
+      const gem = new T.Mesh(SPH, red); gem.scale.setScalar(0.03); gem.position.set(0, 0.36, 0.23); H.add(gem);
+    }
+    // 얼굴
+    if (look.eyewear === 'glasses') {
       for (const s of [1, -1]) H.add(place(new T.Mesh(new T.TorusGeometry(0.075, 0.012, 8, 32), acc2), onHead(s * 0.13, 0.04, 0.035)));
       const p = onHead(0, 0.06, 0.04); const br = new T.Mesh(new T.CylinderGeometry(0.008, 0.008, 0.11, 8), acc2); br.rotation.z = PI / 2; br.position.set(...p); H.add(br);
     }
-    if (look.wrist) for (const a of arms) { const w = shade(new T.Mesh(new T.CylinderGeometry(0.158, 0.158, 0.09, 28), acc)); w.position.set(0, -0.5, 0); a.el.add(w); gearParts.push(w); }
-    if (look.belt) {
-      const b = shade(new T.Mesh(new T.CylinderGeometry(1, 1, 0.16, 48, 1, true), acc2)); b.scale.set(0.585, 1, 0.47); b.position.y = 0.74; gear.add(b);
-      const k = shade(new T.Mesh(new T.BoxGeometry(0.16, 0.13, 0.04), acc)); k.position.set(0, 0.74, 0.475); gear.add(k);
+    if (look.eyewear === 'sunglasses') {
+      for (const s of [1, -1]) { const l = new T.Mesh(SPH, glassDark); l.scale.set(0.085, 0.06, 0.02); H.add(place(l, onHead(s * 0.13, 0.04, 0.035))); }
+      const p = onHead(0, 0.06, 0.045); const br = new T.Mesh(new T.CylinderGeometry(0.01, 0.01, 0.1, 8), glassDark); br.rotation.z = PI / 2; br.position.set(...p); H.add(br);
+    }
+    if (look.eyewear === 'mustache') {
+      for (const s of [1, -1]) { const m = place(new T.Mesh(SPH, dark), onHead(s * 0.045, -0.055, 0.012)); m.scale.set(0.05, 0.018, 0.02); m.rotateZ(-s * 0.3); H.add(m); }
+    }
+    // 목
+    if (look.neck === 'towel') {
+      const t = shade(new T.Mesh(new T.TorusGeometry(0.4, 0.075, 12, 40), cloth)); t.scale.set(1, 0.8, 1); t.rotation.x = PI / 2 + 0.3; t.position.set(0, 1.8, 0.02); neckG.add(t);
+      for (const s of [1, -1]) { const e = shade(new T.Mesh(SPH, cloth)); e.scale.set(0.085, 0.2, 0.035); e.position.set(s * 0.2, 1.6, 0.47); e.rotation.set(-0.35, 0, s * 0.12); neckG.add(e); }
+    }
+    if (look.neck === 'chain') {
+      const c = shade(new T.Mesh(new T.TorusGeometry(0.34, 0.016, 8, 48), gold)); c.scale.set(1, 0.85, 1); c.rotation.x = PI / 2 + 0.5; c.position.set(0, 1.72, 0.05); neckG.add(c);
+      const m = shade(new T.Mesh(new T.CylinderGeometry(0.055, 0.055, 0.016, 24), gold)); m.rotation.x = PI / 2; m.position.set(0, 1.55, 0.49); neckG.add(m);
+    }
+    if (look.neck === 'medal') {
+      for (const s of [1, -1]) { const r = shade(new T.Mesh(new T.BoxGeometry(0.055, 0.34, 0.012), s > 0 ? acc : red)); r.position.set(s * 0.1, 1.62, 0.44); r.rotation.set(-0.35, 0, -s * 0.38); neckG.add(r); }
+      const d = shade(new T.Mesh(new T.CylinderGeometry(0.075, 0.075, 0.018, 28), gold)); d.rotation.x = PI / 2; d.position.set(0, 1.44, 0.53); neckG.add(d);
+    }
+    // 허리
+    if (look.waist === 'belt' || look.waist === 'champ') {
+      const champ = look.waist === 'champ';
+      const b = shade(new T.Mesh(new T.CylinderGeometry(1, 1, champ ? 0.2 : 0.16, 48, 1, true), champ ? gold : acc2)); b.scale.set(0.585, 1, 0.47); b.position.y = 0.74; neckG.add(b);
+      if (champ) {
+        const plate = shade(new T.Mesh(new T.BoxGeometry(0.32, 0.24, 0.04), gold)); plate.position.set(0, 0.74, 0.49); neckG.add(plate);
+        const gem = shade(new T.Mesh(new T.CylinderGeometry(0.07, 0.07, 0.02, 24), red)); gem.rotation.x = PI / 2; gem.position.set(0, 0.74, 0.52); neckG.add(gem);
+      } else { const k = shade(new T.Mesh(new T.BoxGeometry(0.16, 0.13, 0.04), acc)); k.position.set(0, 0.74, 0.475); neckG.add(k); }
+    }
+    // 손목·손
+    if (look.wrist) for (const a of arms) { const w = shade(new T.Mesh(new T.CylinderGeometry(0.158, 0.158, 0.09, 28), acc)); w.position.set(0, -0.5, 0); attach(a.el, w); }
+    if (look.hand === 'straps') for (const a of arms) {
+      const r = shade(new T.Mesh(new T.TorusGeometry(0.14, 0.025, 8, 24), acc2)); r.rotation.x = PI / 2; r.position.set(0, -0.54, 0); attach(a.el, r);
+      const tail = shade(new T.Mesh(new T.BoxGeometry(0.05, 0.22, 0.015), acc2)); tail.position.set(0, -0.66, 0.15); attach(a.el, tail);
+    }
+    if (look.hand === 'dumbbell') {
+      const a = arms.find((x) => x.s > 0)!;
+      const g = new T.Group(); g.position.set(0, -0.64, 0.01); g.rotation.x = PI / 2; attach(a.el, g);
+      g.add(shade(new T.Mesh(new T.CylinderGeometry(0.025, 0.025, 0.5, 12), acc2)));
+      for (const z of [-0.2, 0.2]) { const p = shade(new T.Mesh(new T.CylinderGeometry(0.12, 0.12, 0.08, 6), acc2)); p.position.y = z; g.add(p); }
+    }
+    if (look.hand === 'shaker') {
+      const a = arms.find((x) => x.s < 0)!;
+      const g = new T.Group(); g.position.set(0, -0.66, 0.13); attach(a.el, g);
+      g.add(shade(new T.Mesh(new T.CylinderGeometry(0.085, 0.075, 0.28, 20), sky)));
+      const cap = shade(new T.Mesh(new T.CylinderGeometry(0.088, 0.088, 0.06, 20), acc2)); cap.position.y = 0.17; g.add(cap);
+    }
+    // 신발
+    if (look.shoes) {
+      shoeM.color.set(look.shoes);
+      for (const l of legs) {
+        const sh = shade(new T.Mesh(new T.SphereGeometry(1, 32, 16, 0, PI * 2, PI * 0.38, PI * 0.62), shoeM)); sh.scale.set(0.218, 0.118, 0.298); sh.position.set(0, -0.53, 0.07); attach(l.kn, sh);
+        const sole = shade(new T.Mesh(new T.CylinderGeometry(1, 1, 0.035, 28), cloth)); sole.scale.set(0.22, 1, 0.3); sole.position.set(0, -0.625, 0.07); attach(l.kn, sole);
+      }
     }
   };
 
@@ -383,6 +549,7 @@ function makeRig(init: RigInit): Rig {
   let dirty = false;
   const tick = (dt: number, now: number) => {
     if (pending && now >= pending.at) { pose = pending.k; pending = null; }
+    if ((pose !== 'relax') !== facePosing) { facePosing = pose !== 'relax'; buildFace(); }
     const P = POSES[pose]();
     const k = reduce ? 1 : Math.min(1, dt * 6);
     for (const key of ['turn', 'lean', 'head', 'hy', 'wide', 'vac'] as const) pc[key] = lerp(pc[key], (P[key] as number | undefined) ?? 0, k);
@@ -417,6 +584,7 @@ function makeRig(init: RigInit): Rig {
 
   buildFace();
   buildGear();
+  buildMasks();
   applyMus();
   const tmp = new T.Vector3();
   return {
@@ -426,20 +594,20 @@ function makeRig(init: RigInit): Rig {
     setPump: (parts) => { pump = new Set(parts); dirty = true; },
     setLean: (l) => { leanTarget = Math.max(0, Math.min(1, l)); },
     setLook: (l) => {
-      const faceChanged = l.face !== look.face;
-      const gearChanged = l.head !== look.head || l.wrist !== look.wrist || l.belt !== look.belt;
       look = l;
       body.color.set(l.color);
-      bodyV.color.set(l.color);
-      if (faceChanged) buildFace();
-      if (gearChanged) buildGear();
+      skinC.set(l.color);
+      buildFace();
+      buildGear();
+      buildMasks();
+      dirty = true;
     },
     setPose: (k, delay = 0) => { if (delay > 0) pending = { k, at: performance.now() + delay * 1000 }; else { pose = k; pending = null; } },
     pose: () => pending?.k ?? pose,
     headTop: () => headG.getWorldPosition(tmp).add(new T.Vector3(0, 0.55, 0)),
     dispose: () => {
       root.traverse((o) => { if ((o as T.Mesh).geometry) (o as T.Mesh).geometry.dispose(); });
-      for (const m of [body, bodyV, dark, white, blush, acc, acc2]) m.dispose();
+      for (const m of [body, bodyV, dark, white, blush, acc, acc2, ...extra]) m.dispose();
     },
   };
 }

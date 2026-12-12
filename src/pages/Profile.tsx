@@ -6,7 +6,7 @@ import { characterLevels } from '../lib/characterLevels';
 import { socialReady } from '../lib/socialApi';
 import { useSocial } from '../social';
 import { useMaps, useStore } from '../store';
-import { COLORS, DEFAULT_LOOK, FACES, growthLabel, HEADS, LEAN_WEEKLY_SETS, LEAN_WEEKS, leanLabel, MAX_WEEKS, PARTS, POSE_NAME, POSE_ORDER, WEEKLY_TARGET, type Look, type PoseKey } from '../character/types';
+import { COLORS, EYES, EYEWEARS, HANDS, MOUTHS, NECKS, SHOES, TOPS, WAISTS, sanitizeLook, growthLabel, HEADS, LEAN_WEEKLY_SETS, LEAN_WEEKS, leanLabel, MAX_WEEKS, PARTS, POSE_NAME, POSE_ORDER, WEEKLY_TARGET, type Look, type PoseKey } from '../character/types';
 import { PhotoPicker } from './Friends';
 import { AccountSection } from './Settings';
 
@@ -64,7 +64,8 @@ export function Profile() {
   const me = useSocial((s) => s.me);
   const token = useSocial((s) => s.token);
   const workouts = useStore((s) => s.workouts);
-  const look = useStore((s) => s.settings.character ?? DEFAULT_LOOK);
+  const saved = useStore((s) => s.settings.character);
+  const look = useMemo(() => sanitizeLook(saved), [saved]);
   const update = useStore((s) => s.updateSettings);
   const maps = useMaps();
   const [goalOpen, setGoalOpen] = useState(false);
@@ -167,45 +168,44 @@ export function Profile() {
 
       <div className="section-title">꾸미기</div>
       <div className="card">
-        <div className="tiny muted" style={{ marginBottom: 6, fontWeight: 600 }}>
-          몸 색
-        </div>
-        <div className="chips wrap" style={{ marginBottom: 12 }}>
+        <PickRow label="몸 색">
           {COLORS.map(([n, c]) => (
             <button key={c} className={'sw' + (look.color === c ? ' on' : '')} style={{ background: c }} aria-label={n} title={n} onClick={() => setLook({ color: c })} />
           ))}
-        </div>
-        <div className="tiny muted" style={{ marginBottom: 6, fontWeight: 600 }}>
-          표정
-        </div>
-        <div className="chips wrap" style={{ marginBottom: 12 }}>
-          {FACES.map(([k, n]) => (
-            <button key={k} className={'chip' + (look.face === k ? ' on' : '')} onClick={() => setLook({ face: k })}>
-              {n}
-            </button>
-          ))}
-        </div>
-        <div className="tiny muted" style={{ marginBottom: 6, fontWeight: 600 }}>
-          머리 소품
-        </div>
-        <div className="chips wrap" style={{ marginBottom: 12 }}>
-          {HEADS.map(([k, n]) => (
-            <button key={k} className={'chip' + (look.head === k ? ' on' : '')} onClick={() => setLook({ head: k })}>
-              {n}
-            </button>
-          ))}
-        </div>
-        <div className="tiny muted" style={{ marginBottom: 6, fontWeight: 600 }}>
-          몸 소품
-        </div>
-        <div className="chips wrap">
+        </PickRow>
+        <PickRow label="눈">{chips(EYES, look.face, (v) => setLook({ face: v }))}</PickRow>
+        <PickRow label="입">{chips(MOUTHS, look.mouth, (v) => setLook({ mouth: v }))}</PickRow>
+        <PickRow label="볼">
+          <button className={'chip' + (look.blush ? ' on' : '')} aria-pressed={look.blush} onClick={() => setLook({ blush: !look.blush })}>
+            볼터치
+          </button>
+          <button className={'chip' + (look.sweat ? ' on' : '')} aria-pressed={look.sweat} onClick={() => setLook({ sweat: !look.sweat })}>
+            땀방울
+          </button>
+        </PickRow>
+        <p className="tiny faint" style={{ margin: '-4px 0 12px' }}>포즈를 하는 동안에는 이를 꽉 깨문 힘주는 표정으로 바뀌어요.</p>
+        <PickRow label="머리">{chips(HEADS, look.head, (v) => setLook({ head: v }))}</PickRow>
+        <PickRow label="얼굴">{chips(EYEWEARS, look.eyewear, (v) => setLook({ eyewear: v }))}</PickRow>
+        <PickRow label="목">{chips(NECKS, look.neck, (v) => setLook({ neck: v }))}</PickRow>
+        <PickRow label="상의">{chips(TOPS, look.top, (v) => setLook({ top: v }))}</PickRow>
+        <PickRow label="허리">{chips(WAISTS, look.waist, (v) => setLook({ waist: v }))}</PickRow>
+        <PickRow label="손목·손">
           <button className={'chip' + (look.wrist ? ' on' : '')} aria-pressed={look.wrist} onClick={() => setLook({ wrist: !look.wrist })}>
             손목밴드
           </button>
-          <button className={'chip' + (look.belt ? ' on' : '')} aria-pressed={look.belt} onClick={() => setLook({ belt: !look.belt })}>
-            리프팅 벨트
-          </button>
-        </div>
+          {chips(HANDS.filter(([k]) => k !== 'none'), look.hand, (v) => setLook({ hand: look.hand === v ? 'none' : v }))}
+        </PickRow>
+        <PickRow label="신발" last>
+          {SHOES.map(([c, n]) =>
+            c ? (
+              <button key={c} className={'sw' + (look.shoes === c ? ' on' : '')} style={{ background: c }} aria-label={`${n} 운동화`} title={`${n} 운동화`} onClick={() => setLook({ shoes: c })} />
+            ) : (
+              <button key="none" className={'chip' + (!look.shoes ? ' on' : '')} onClick={() => setLook({ shoes: '' })}>
+                맨발
+              </button>
+            ),
+          )}
+        </PickRow>
       </div>
 
       {me && token && (
@@ -232,4 +232,24 @@ function Meter({ value }: { value: number }) {
       ))}
     </span>
   );
+}
+
+function PickRow({ label, children, last }: { label: string; children: React.ReactNode; last?: boolean }) {
+  return (
+    <div style={{ marginBottom: last ? 0 : 12 }}>
+      <div className="tiny muted" style={{ marginBottom: 6, fontWeight: 600 }}>
+        {label}
+      </div>
+      <div className="chips wrap">{children}</div>
+    </div>
+  );
+}
+
+/** 하나 고르는 칩 묶음 */
+function chips<K extends string>(list: [K, string][], cur: K, onPick: (v: K) => void) {
+  return list.map(([k, n]) => (
+    <button key={k} className={'chip' + (cur === k ? ' on' : '')} aria-pressed={cur === k} onClick={() => onPick(k)}>
+      {n}
+    </button>
+  ));
 }
