@@ -67,8 +67,14 @@ export function Home() {
         .slice(0, 4),
     [routines],
   );
+  const pastRoutines = useMemo(
+    () => routines.filter((r) => !r.programOnly && r.items.length > 0).sort((a, b) => (b.lastUsedAt ?? b.createdAt) - (a.lastUsedAt ?? a.createdAt)),
+    [routines],
+  );
 
   const [backdating, setBackdating] = useState(false);
+  // 지난 운동: 날짜를 고른 뒤 빈 운동/루틴 고르기
+  const [pastAt, setPastAt] = useState<{ startedAt: number; endedAt: number } | null>(null);
   const start = (routineId?: string, at?: { startedAt: number; endedAt: number }) => {
     startWorkout({ routineId, at });
     navigate('/workout');
@@ -126,9 +132,33 @@ export function Home() {
           title="언제 한 운동인가요?"
           okLabel="이 날짜로 기록 시작"
           allowLive={false}
-          onConfirm={(s, e) => start(undefined, { startedAt: s, endedAt: e ?? s })}
+          onConfirm={(s, e) => {
+            setBackdating(false);
+            setPastAt({ startedAt: s, endedAt: e ?? s });
+          }}
           onClose={() => setBackdating(false)}
         />
+      )}
+      {pastAt && (
+        <Sheet title="어떤 운동을 기록할까요?" onClose={() => setPastAt(null)}>
+          <button className="list-item" onClick={() => start(undefined, pastAt)}>
+            <Icon name="plus" size={18} />
+            <div className="grow" style={{ fontWeight: 700 }}>빈 운동으로 기록</div>
+          </button>
+          {pastRoutines.length > 0 && <div className="section-title">루틴으로 기록</div>}
+          {pastRoutines.map((r) => (
+            <button key={r.id} className="list-item" onClick={() => start(r.id, pastAt)}>
+              <div className="grow ellipsis" style={{ textAlign: 'left' }}>
+                <div style={{ fontWeight: 700 }}>{r.name}</div>
+                <div className="tiny faint ellipsis">
+                  <RoutineLine r={r} />
+                </div>
+              </div>
+              <Icon name="chevron" size={18} />
+            </button>
+          ))}
+          <div className="tiny faint" style={{ marginTop: 8 }}>루틴을 고르면 운동과 세트가 채워진 채로 시작해요. 실제로 한 대로 고친 뒤 끝내면 그 날짜로 저장돼요.</div>
+        </Sheet>
       )}
 
       <div className="section-title">
