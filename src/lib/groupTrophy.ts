@@ -1,23 +1,32 @@
-import { PARTS, type Levels, type Part, type PoseKey } from '../character/types';
+import type { Levels, Part, PoseKey } from '../character/types';
 
-/** 포즈마다 보는 근육 (순위 정할 때) */
-const JUDGE: Record<Exclude<PoseKey, 'relax'>, Part[]> = {
-  lu: PARTS.map((p) => p[0]),
-  fdb: ['biceps', 'delts'],
-  fls: ['lats'],
-  sc: ['chest', 'biceps'],
-  bdb: ['lats', 'biceps', 'hamstrings', 'calves'],
-  bls: ['lats', 'delts'],
-  st: ['triceps', 'chest', 'calves'],
-  mm: ['chest', 'delts', 'forearms'],
-  ant: ['abs', 'quads'],
+/**
+ * 포즈마다 보는 근육과 비중 (순위 정할 때).
+ * 주인공 근육은 2~3, 같이 보이는 부위는 0.3~1.
+ * 전면 포즈는 앞쪽(가슴·복근·대퇴사두 등), 백 포즈는 뒤쪽(둔근·햄스트링·종아리 등)도 같이 봄.
+ * lean: 체지방이 빠진 정도(0~1)에 곱하는 점수
+ */
+type Judge = { parts: Partial<Record<Part, number>>; lean?: number };
+export const JUDGE: Record<Exclude<PoseKey, 'relax'>, Judge> = {
+  // 라인업: 앞에서 보이는 부위만 고르게 + 체지방
+  lu: { parts: { lats: 1, delts: 1, chest: 1, abs: 1, quads: 1, biceps: 0.5, triceps: 0.5, forearms: 0.3 }, lean: 3 },
+  fdb: { parts: { biceps: 3, delts: 2, chest: 0.5, lats: 0.5, abs: 0.5, quads: 0.5, forearms: 0.3, calves: 0.3 } },
+  fls: { parts: { lats: 3, delts: 1, chest: 1, abs: 0.5, quads: 0.5, biceps: 0.3, calves: 0.3 } },
+  sc: { parts: { chest: 3, biceps: 2, delts: 1, triceps: 0.5, quads: 0.5, calves: 0.5, abs: 0.3 } },
+  bdb: { parts: { lats: 2, biceps: 2, delts: 1, hamstrings: 1, glutes: 1, calves: 1, triceps: 0.5 } },
+  bls: { parts: { lats: 3, delts: 1, glutes: 0.5, hamstrings: 0.5, calves: 0.5, triceps: 0.5 } },
+  st: { parts: { triceps: 3, chest: 1, delts: 1, quads: 0.5, hamstrings: 0.5, calves: 0.5, abs: 0.3 } },
+  ant: { parts: { abs: 3, quads: 2, chest: 0.3, delts: 0.3 }, lean: 6 },
+  mm: { parts: { chest: 2, delts: 2, forearms: 1.5, biceps: 1, triceps: 1, lats: 0.5, abs: 0.5, quads: 0.5 } },
 };
 
-/** 그 포즈 점수 (앱도미널 앤 싸이는 체지방이 빠진 만큼 더) */
+/** 그 포즈 점수 */
 export function poseScore(pose: PoseKey, lv: Levels, lean = 0) {
   if (pose === 'relax') return 0;
-  const s = JUDGE[pose].reduce((n, p) => n + (lv[p] ?? 0), 0);
-  return pose === 'ant' ? s + lean * 3 : s;
+  const j = JUDGE[pose];
+  let s = 0;
+  for (const [p, w] of Object.entries(j.parts) as [Part, number][]) s += (lv[p] ?? 0) * w;
+  return s + (j.lean ?? 0) * lean;
 }
 
 /** 멤버마다 순위 (1~3등, 그 밖이나 근육 없음은 0). 동점이면 같은 순위 (1·1·3등) */
