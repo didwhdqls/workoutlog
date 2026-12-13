@@ -19,6 +19,7 @@ import { RECOVERY_NOTE, fatigueAt } from '../lib/fatigue';
 import { WorkoutCard } from './History';
 import { ProgramTodayCard } from '../components/ProgramToday';
 import { PlanCards } from '../components/PlanCards';
+import { RoutinePickSheet } from '../components/RoutinePickSheet';
 
 export function Home() {
   const active = useStore((s) => s.active);
@@ -65,10 +66,6 @@ export function Home() {
         .filter((r) => !r.programOnly)
         .sort((a, b) => (b.lastUsedAt ?? b.createdAt) - (a.lastUsedAt ?? a.createdAt))
         .slice(0, 4),
-    [routines],
-  );
-  const pastRoutines = useMemo(
-    () => routines.filter((r) => !r.programOnly && r.items.length > 0).sort((a, b) => (b.lastUsedAt ?? b.createdAt) - (a.lastUsedAt ?? a.createdAt)),
     [routines],
   );
 
@@ -139,27 +136,7 @@ export function Home() {
           onClose={() => setBackdating(false)}
         />
       )}
-      {pastAt && (
-        <Sheet title="어떤 운동을 기록할까요?" onClose={() => setPastAt(null)}>
-          <button className="list-item" onClick={() => start(undefined, pastAt)}>
-            <Icon name="plus" size={18} />
-            <div className="grow" style={{ fontWeight: 700 }}>빈 운동으로 기록</div>
-          </button>
-          {pastRoutines.length > 0 && <div className="section-title">루틴으로 기록</div>}
-          {pastRoutines.map((r) => (
-            <button key={r.id} className="list-item" onClick={() => start(r.id, pastAt)}>
-              <div className="grow ellipsis" style={{ textAlign: 'left' }}>
-                <div style={{ fontWeight: 700 }}>{r.name}</div>
-                <div className="tiny faint ellipsis">
-                  <RoutineLine r={r} />
-                </div>
-              </div>
-              <Icon name="chevron" size={18} />
-            </button>
-          ))}
-          <div className="tiny faint" style={{ marginTop: 8 }}>루틴을 고르면 운동과 세트가 채워진 채로 시작해요. 실제로 한 대로 고친 뒤 끝내면 그 날짜로 저장돼요.</div>
-        </Sheet>
-      )}
+      {pastAt && <RoutinePickSheet onPick={(id) => start(id, pastAt)} onClose={() => setPastAt(null)} />}
 
       <div className="section-title">
         이번 주

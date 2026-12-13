@@ -9,6 +9,7 @@ import { ask, askText } from '../components/Dialog';
 import { Icon } from '../components/Icon';
 import { ReviewCard, reviewSummary } from '../components/ReviewCard';
 import { WhenSheet } from '../components/WhenSheet';
+import { RoutinePickSheet } from '../components/RoutinePickSheet';
 import { BodyMap } from '../components/BodyMap';
 import { RirChip, RirSheet } from '../components/RirSheet';
 import { rirBase, rirOf, type RirBase } from '../lib/rir';
@@ -79,6 +80,8 @@ export function History() {
   const navigate = useNavigate();
   const startWorkout = useStore((s) => s.startWorkout);
   const [backdating, setBackdating] = useState(false);
+  // 날짜를 고른 뒤 빈 운동/루틴 고르기 (at 없음 = 오늘 지금부터)
+  const [pickAt, setPickAt] = useState<{ at?: { startedAt: number; endedAt: number } } | null>(null);
   const [cursor, setCursor] = useState(() => {
     const d = pickedDate ?? new Date();
     return { y: d.getFullYear(), m: d.getMonth() };
@@ -236,10 +239,19 @@ export function History() {
           allowLive={picked === todayKey}
           defaultDate={picked}
           onConfirm={(s, e) => {
-            startWorkout(e == null ? {} : { at: { startedAt: s, endedAt: e } });
-            navigate('/workout');
+            setBackdating(false);
+            setPickAt({ at: e == null ? undefined : { startedAt: s, endedAt: e } });
           }}
           onClose={() => setBackdating(false)}
+        />
+      )}
+      {pickAt && (
+        <RoutinePickSheet
+          onPick={(routineId) => {
+            startWorkout({ routineId, at: pickAt.at });
+            navigate('/workout');
+          }}
+          onClose={() => setPickAt(null)}
         />
       )}
       {shown.length > 0 && (
