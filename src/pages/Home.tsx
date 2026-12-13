@@ -10,6 +10,8 @@ import { fmtDate, fmtDurationLong } from '../lib/util';
 import { useMaps, useStore } from '../store';
 import { MUSCLE_LABEL } from '../types';
 import { ActiveTime } from './ActiveWorkout';
+import { Sheet } from '../components/Sheet';
+import { NOTICES } from '../lib/notices';
 import { WhenSheet } from '../components/WhenSheet';
 import { RoutineLine } from '../components/RoutineSummary';
 import { BodyMap, FatigueList } from '../components/BodyMap';
@@ -27,6 +29,14 @@ export function Home() {
   const navigate = useNavigate();
 
   const weekStartDay = useStore((s) => s.settings.weekStart ?? 1);
+  const noticeSeen = useStore((s) => s.settings.noticeSeen);
+  const updateSettings = useStore((s) => s.updateSettings);
+  const [noticeOpen, setNoticeOpen] = useState(false);
+  const hasNew = !!NOTICES[0] && NOTICES[0].id !== noticeSeen;
+  const openNotices = () => {
+    setNoticeOpen(true);
+    if (NOTICES[0]) updateSettings({ noticeSeen: NOTICES[0].id });
+  };
   const bw = useStore((s) => latestBodyweight(s.workouts));
   // 통계 화면과 같은 규칙(워밍업·유산소 제외)으로 이번 주 집계
   const week = useMemo(
@@ -68,10 +78,17 @@ export function Home() {
     <div className="page">
       <div className="page-head">
         <h1>운동기록</h1>
-        <Link to="/settings" className="icon-btn" aria-label="설정">
-          <Icon name="settings" />
-        </Link>
+        <span className="row" style={{ gap: 2 }}>
+          <button className="icon-btn notice-btn" aria-label={hasNew ? '공지사항 (새 공지 있음)' : '공지사항'} onClick={openNotices}>
+            <Icon name="bell" />
+            {hasNew && <span className="notice-dot" />}
+          </button>
+          <Link to="/settings" className="icon-btn" aria-label="설정">
+            <Icon name="settings" />
+          </Link>
+        </span>
       </div>
+      {noticeOpen && <NoticeSheet onClose={() => setNoticeOpen(false)} />}
       <p className="muted small" style={{ margin: '-6px 2px 16px' }}>
         {fmtDate(Date.now())}
       </p>
@@ -264,5 +281,26 @@ export function Home() {
         workouts.slice(0, 3).map((w) => <WorkoutCard key={w.id} w={w} />)
       )}
     </div>
+  );
+}
+
+function NoticeSheet({ onClose }: { onClose: () => void }) {
+  return (
+    <Sheet title="공지사항" onClose={onClose}>
+      {NOTICES.length === 0 && <div className="small muted">아직 공지가 없어요.</div>}
+      {NOTICES.map((n, i) => (
+        <div key={n.id} className="notice" style={{ marginTop: i ? 18 : 0 }}>
+          <div className="row" style={{ gap: 8, alignItems: 'baseline' }}>
+            <b>{n.title}</b>
+            <span className="tiny faint">{n.date}</span>
+          </div>
+          <ul className="small" style={{ margin: '6px 0 0', paddingLeft: 18, lineHeight: 1.6 }}>
+            {n.items.map((t, j) => (
+              <li key={j}>{t}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </Sheet>
   );
 }

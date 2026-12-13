@@ -1895,3 +1895,50 @@ input.body-in {
 @media (prefers-reduced-motion: reduce) {
   .stage-trophy { animation: none; }
 }
+
+/* 친구 목록 카드 · 상태 */
+.friend-card {
+  width: 100%;
+  gap: 10px;
+  text-align: left;
+  color: inherit;
+}
+.friend-row {
+  gap: 8px;
+}
+.status-pill {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--surface-2, rgba(255, 255, 255, 0.06));
+  color: var(--text-2);
+}
+.status-pill.st-today {
+  background: color-mix(in srgb, #ff8a3d 24%, transparent);
+  color: var(--text);
+}
+.status-pill.st-recent {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  color: var(--accent);
+}
+.status-pill.st-rest {
+  color: var(--text-3, #9aa0ab);
+}
+
+/* 홈 공지 아이콘 */
+.notice-btn {
+  position: relative;
+}
+.notice-dot {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger, #e5484d);
+  box-shadow: 0 0 0 2px var(--bg);
+}

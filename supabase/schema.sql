@@ -171,6 +171,19 @@ create table if not exists wl.push_queue (
   at timestamptz not null default now()
 );
 
+/** 같이 운동하자 (kind: invite = 제안, reply = '나도 좋아요' 답장). 7일 지나면 지움 */
+create table if not exists wl.nudges (
+  id uuid primary key default gen_random_uuid(),
+  from_id uuid not null references wl.users (id) on delete cascade,
+  to_id uuid not null references wl.users (id) on delete cascade,
+  kind text not null default 'invite',
+  at timestamptz not null default now(),
+  replied boolean not null default false,
+  dismissed boolean not null default false
+);
+create index if not exists nudges_to on wl.nudges (to_id, at desc);
+create index if not exists nudges_from on wl.nudges (from_id, at desc);
+
 /** 그룹 (2~6명): 캐릭터 무대·그룹 채팅 */
 create table if not exists wl.groups (
   id uuid primary key default gen_random_uuid(),
@@ -1196,6 +1209,86 @@ declare
 begin
   delete from wl.group_messages where id = p_id and from_id = me;
   return '{}'::jsonb;
+end $$;
+
+-- ── 같이 운동하자 ───────────────────────────────────────────
+
+/** 한국 날짜 (하루 한 번 제한용) */
+create or replace function wl.kday(t timestamptz) returns date
+language sql immutable as $$ select (t at time zone 'Asia/Seoul')::date $$;
+
+/** 친구에게 '같이 운동하자' 보내기. 같은 친구에게는 하루 한 번 */
+create or replace function public.wl_nudge(p_token text, p_user uuid) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+  nick text;
+begin
+  if not wl.is_friend(me, p_user) then perform wl.err('not_friend'); end if;
+  if exists (select 1 from wl.nudges where from_id = me and to_id = p_user and kind = 'invite' and wl.kday(at) = wl.kday(now())) then
+    perform wl.err('already_nudged');
+  end if;
+  insert into wl.nudges (from_id, to_id) values (me, p_user);
+  if exists (select 1 from wl.push_tokens where user_id = p_user) then
+    select nickname into nick from wl.users where id = me;
+    insert into wl.push_queue (user_id, title, body, data)
+    values (p_user, '같이 운동해요 🏋️', nick || '님이 같이 운동하자고 합니다', jsonb_build_object('type', 'nudge', 'from', me::text));
+    perform wl.kick_push();
+  end if;
+  delete from wl.nudges where at < now() - interval '7 days';
+  return jsonb_build_object('ok', true);
+end $$;
+
+/** 받은 제안에 '나도 좋아요' (보낸 사람에게 알림) */
+create or replace function public.wl_nudge_reply(p_token text, p_id uuid) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+  n wl.nudges;
+  nick text;
+begin
+  select * into n from wl.nudges where id = p_id and to_id = me and kind = 'invite';
+  if not found then perform wl.err('no_nudge'); end if;
+  update wl.nudges set replied = true, dismissed = true where id = p_id;
+  if n.replied or not wl.is_friend(me, n.from_id) then return jsonb_build_object('ok', true); end if;
+  insert into wl.nudges (from_id, to_id, kind) values (me, n.from_id, 'reply');
+  if exists (select 1 from wl.push_tokens where user_id = n.from_id) then
+    select nickname into nick from wl.users where id = me;
+    insert into wl.push_queue (user_id, title, body, data)
+    values (n.from_id, '같이 운동해요 💪', nick || '님도 좋대요!', jsonb_build_object('type', 'nudge', 'from', me::text));
+    perform wl.kick_push();
+  end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+/** 받은 알림 닫기 (p_id 없으면 전부) */
+create or replace function public.wl_nudge_dismiss(p_token text, p_id uuid) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+begin
+  update wl.nudges set dismissed = true where to_id = me and (p_id is null or id = p_id);
+  return jsonb_build_object('ok', true);
+end $$;
+
+/**
+ * inbox: 아직 안 닫은 받은 제안·답장 (최근 3일, 친구만)
+ * sent_today: 오늘 내가 제안을 보낸 친구 id
+ */
+create or replace function public.wl_nudges(p_token text) returns jsonb
+language plpgsql security definer set search_path = wl, public as $$
+declare
+  me uuid := wl.auth(p_token);
+begin
+  return jsonb_build_object(
+    'inbox', coalesce((
+      select jsonb_agg(jsonb_build_object('id', n.id, 'kind', n.kind, 'at', floor(extract(epoch from n.at) * 1000), 'user', wl.user_json(n.from_id)) order by n.at desc)
+      from wl.nudges n
+      where n.to_id = me and not n.dismissed and n.at > now() - interval '3 days' and wl.is_friend(me, n.from_id)), '[]'::jsonb),
+    'sent_today', coalesce((
+      select jsonb_agg(distinct n.to_id) from wl.nudges n
+      where n.from_id = me and n.kind = 'invite' and wl.kday(n.at) = wl.kday(now())), '[]'::jsonb)
+  );
 end $$;
 
 -- 내부 도우미는 앱에서 못 부르게

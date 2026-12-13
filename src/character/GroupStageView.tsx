@@ -46,6 +46,9 @@ export default function GroupStageView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => api.current?.setPose(pose), [pose]);
+  // 포즈 중에는 1등이 가운데, 2·3등이 양옆으로
+  const orderKey = pose === 'relax' || !ranks.some((r) => r > 0) ? '' : ranks.map((r, i) => [r || 99, i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(([, i]) => i).join(',');
+  useEffect(() => api.current?.setOrder(orderKey ? orderKey.split(',').map(Number) : null), [orderKey]);
   useEffect(() => { if (frontKey) api.current?.front(); }, [frontKey]);
 
   return (

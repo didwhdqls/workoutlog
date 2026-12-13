@@ -17,6 +17,7 @@ import { fmtDurationLong, fmtTime } from '../lib/util';
 import { fmtVolume } from '../lib/stats';
 import { call, signedIn, syncSocial, useSocial } from '../social';
 import { useStore } from '../store';
+import { dismissNudge, loadNudges, replyNudge, sendNudge, useNudges, useSentToday } from '../lib/nudges';
 
 // 탭을 오가도 깜빡이지 않게 마지막으로 받은 것을 들고 있음
 let cache: { friends: FriendsInfo | null; feed: Post[]; more: boolean; cheers: CheerNote[] } = { friends: null, feed: [], more: false, cheers: [] };
@@ -290,6 +291,7 @@ function FriendsHome() {
     setLoading(true);
     try {
       await syncSocial();
+      void loadNudges();
       const [f, p, ch] = await Promise.all([
         call<FriendsInfo>('wl_friends'),
         call<Post[]>('wl_feed', { p_before: null, p_limit: PAGE }),
@@ -363,6 +365,8 @@ function FriendsHome() {
   }, [feed]);
 
   const nFriends = friends?.friends.length ?? 0;
+  const todayCount = friends?.friends.filter((u) => statusOf(u.last_at).k === 'today').length ?? 0;
+  const restCount = friends?.friends.filter((u) => statusOf(u.last_at).k === 'rest').length ?? 0;
 
   return (
     <div className="page">
@@ -424,6 +428,8 @@ function FriendsHome() {
         </div>
       )}
 
+      <NudgeInbox />
+
       {friends && friends.incoming.length > 0 && (
         <>
           <div className="section-title">받은 친구 요청</div>
@@ -458,6 +464,21 @@ function FriendsHome() {
             </button>
           </div>
         </div>
+      )}
+
+      {nFriends > 0 && (
+        <button className="card row friend-card" onClick={() => setListOpen(true)}>
+          <span style={{ fontSize: 20 }}>👥</span>
+          <span className="grow" style={{ textAlign: 'left' }}>
+            <b>친구 {nFriends}명</b>
+            <span className="small muted">
+              {' · '}
+              {todayCount > 0 ? `🔥 오늘 ${todayCount}명 운동` : '오늘 운동한 친구 없음'}
+              {restCount > 0 && ` · 💤 ${restCount}명 쉬는 중`}
+            </span>
+          </span>
+          <Icon name="chevron" size={18} />
+        </button>
       )}
 
       {nFriends > 0 && <GroupsSection />}
@@ -1048,8 +1069,90 @@ function AddFriendSheet({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** 마지막 운동 날짜 → 상태 (k: today·recent·rest·none) */
+function statusOf(lastAt: string | null | undefined) {
+  if (!lastAt) return { k: 'none', label: '⚪ 기록 없음', rank: 3, days: 0 };
+  const start = (t: number) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
+  const days = Math.max(0, Math.round((start(Date.now()) - start(Date.parse(lastAt))) / 864e5));
+  if (days === 0) return { k: 'today', label: '🔥 오늘 운동함', rank: 0, days };
+  if (days <= 2) return { k: 'recent', label: `💪 ${days === 1 ? '어제' : '2일 전'} 운동`, rank: 1, days };
+  return { k: 'rest', label: `💤 ${days}일째 쉬는 중`, rank: 2, days };
+}
+
+/** 같이 운동하자 보내기 버튼 (오늘 보냈으면 '보냄 ✓') */
+function NudgeButton({ id, compact }: { id: string; compact?: boolean }) {
+  const sent = useSentToday(id);
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      className={'btn sm ' + (sent ? 'ghost' : 'soft')}
+      style={{ flex: 'none' }}
+      disabled={sent || busy}
+      aria-label={sent ? '오늘 같이 운동하자고 보냈어요' : '같이 운동하자고 보내기'}
+      onClick={async () => {
+        setBusy(true);
+        await sendNudge(id);
+        setBusy(false);
+      }}
+    >
+      {sent ? '보냄 ✓' : compact ? '🏋️' : '🏋️ 같이 운동하자'}
+    </button>
+  );
+}
+
+/** 받은 '같이 운동하자'와 '나도 좋아요' */
+function NudgeInbox() {
+  const inbox = useNudges((s) => s.inbox);
+  const navigate = useNavigate();
+  if (!inbox.length) return null;
+  return (
+    <div className="card" style={{ boxShadow: 'inset 0 0 0 1px var(--accent)' }}>
+      {inbox.slice(0, 5).map((n) => (
+        <div key={n.id} className="row" style={{ gap: 8, padding: '4px 0', flexWrap: 'wrap' }}>
+          <Avatar u={n.user} size={28} />
+          <div className="grow small" style={{ minWidth: 140 }}>
+            {n.kind === 'invite' ? (
+              <>🏋️ <b>{n.user.nickname}</b>님이 같이 운동하자고 해요</>
+            ) : (
+              <>💪 <b>{n.user.nickname}</b>님도 좋대요!</>
+            )}
+            <span className="tiny faint"> · {ago(n.at)}</span>
+          </div>
+          <span className="row" style={{ gap: 6 }}>
+            {n.kind === 'invite' && (
+              <button className="btn primary sm" onClick={() => void replyNudge(n)}>
+                나도 좋아요
+              </button>
+            )}
+            <button
+              className="btn soft sm"
+              onClick={() => {
+                dismissNudge(n);
+                navigate(`/chats/${n.user.id}`);
+              }}
+            >
+              💬 채팅
+            </button>
+            <button className="btn ghost sm" aria-label="닫기" onClick={() => dismissNudge(n)}>
+              ✕
+            </button>
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function FriendListSheet({ info, onClose, onChanged }: { info: FriendsInfo; onClose: () => void; onChanged: () => void }) {
   const navigate = useNavigate();
+  // 오늘 운동 → 최근 → 쉬는 중(덜 쉰 순) → 기록 없음, 같으면 이름순
+  const sorted = useMemo(
+    () =>
+      info.friends
+        .map((u) => ({ u, st: statusOf(u.last_at) }))
+        .sort((a, b) => a.st.rank - b.st.rank || a.st.days - b.st.days || a.u.nickname.localeCompare(b.u.nickname)),
+    [info.friends],
+  );
   const cancel = async (u: SUser) => {
     try {
       await call('wl_unfriend', { p_user: u.id });
@@ -1061,28 +1164,28 @@ function FriendListSheet({ info, onClose, onChanged }: { info: FriendsInfo; onCl
   return (
     <Sheet title={`친구 ${info.friends.length}명`} onClose={onClose}>
       {info.friends.length === 0 && <div className="small muted">아직 친구가 없어요.</div>}
-      {info.friends.map((u) => (
-        <button
-          key={u.id}
-          className="list-item"
-          onClick={() => {
-            onClose();
-            navigate(`/friends/${u.id}`);
-          }}
-        >
-          <Avatar u={u} />
-          <div className="grow ellipsis" style={{ textAlign: 'left' }}>
-            <div style={{ fontWeight: 700 }}>
-              {u.nickname} <GoalTag g={u.goal} />
+      {sorted.map(({ u, st }) => (
+        <div key={u.id} className="list-item friend-row">
+          <button
+            className="row grow"
+            style={{ gap: 10, minWidth: 0, textAlign: 'left' }}
+            onClick={() => {
+              onClose();
+              navigate(`/friends/${u.id}`);
+            }}
+          >
+            <Avatar u={u} />
+            <div className="grow ellipsis">
+              <div style={{ fontWeight: 700 }} className="ellipsis">
+                {u.nickname} <GoalTag g={u.goal} />
+              </div>
+              <span className={`status-pill st-${st.k}`}>{st.label}</span>
             </div>
-            <div className="tiny faint">
-              @{u.username}
-              {u.last_at && ` · 마지막 운동 ${dayLabelOf(Date.parse(u.last_at))}`}
-            </div>
-          </div>
-          <Icon name="chevron" size={18} />
-        </button>
+          </button>
+          <NudgeButton id={u.id} compact />
+        </div>
       ))}
+      {info.friends.length > 0 && <div className="tiny faint" style={{ marginTop: 8 }}>🏋️를 누르면 '같이 운동하자'를 보내요 (친구마다 하루 한 번). 상태는 공유한 운동 기준이에요.</div>}
       {info.outgoing.length > 0 && (
         <>
           <div className="section-title">보낸 요청 (수락 기다리는 중)</div>
@@ -1204,9 +1307,12 @@ export function FriendProfile() {
               {isMe && <div className="tiny muted" style={{ marginTop: 4 }}>친구에게 보이는 내 프로필이에요. 사진을 눌러 바꿔요.</div>}
             </div>
             {!isMe && (
-              <Link to={`/chats/${p.user.id}`} className="btn soft sm" style={{ flex: 'none' }}>
-                💬 메시지
-              </Link>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 'none' }}>
+                <Link to={`/chats/${p.user.id}`} className="btn soft sm">
+                  💬 메시지
+                </Link>
+                <NudgeButton id={p.user.id} />
+              </div>
             )}
           </div>
 

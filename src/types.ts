@@ -340,6 +340,8 @@ export interface Settings {
   shareWorkouts?: boolean;
   /** 프로필 캐릭터 꾸미기 (없으면 기본) */
   character?: import('./character/types').Look;
+  /** 마지막으로 읽은 공지 id (새 공지가 있으면 홈 아이콘에 빨간 점) */
+  noticeSeen?: string;
 }
 
 export interface RestTimer {

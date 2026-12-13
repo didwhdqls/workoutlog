@@ -1,4 +1,5 @@
 // 메시지 푸시 알림 (안드로이드 앱만, Firebase 설정이 들어간 빌드에서만)
+import { loadNudges } from './nudges';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { isNative } from './native';
 import { call, refreshUnread, useSocial } from '../social';
@@ -21,11 +22,15 @@ function listen() {
     waiting = null;
   });
   // 앱이 켜져 있을 때 온 메시지: 배지만 갱신
-  void PushNotifications.addListener('pushNotificationReceived', () => void refreshUnread());
+  void PushNotifications.addListener('pushNotificationReceived', (n) => {
+    void refreshUnread();
+    if (n.data?.type === 'nudge') void loadNudges();
+  });
   // 알림을 누르면 그 대화로
   void PushNotifications.addListener('pushNotificationActionPerformed', (a) => {
     const data = a.notification.data ?? {};
-    if (data.type === 'group' && data.group) window.location.hash = `#/groups/${data.group}/chat`;
+    if (data.type === 'nudge') window.location.hash = '#/friends';
+    else if (data.type === 'group' && data.group) window.location.hash = `#/groups/${data.group}/chat`;
     else if (data.peer) window.location.hash = `#/chats/${data.peer}`;
   });
 }

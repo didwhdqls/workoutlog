@@ -73,6 +73,8 @@ const ERROR_TEXT: Record<string, string> = {
   bad_goal: '목표는 20자, 메모는 40자까지예요.',
   bad_image: '이 사진은 쓸 수 없어요. 다른 사진을 골라 주세요.',
   no_post: '친구가 이 운동을 지웠거나 공유를 껐어요.',
+  already_nudged: '오늘은 이미 보냈어요. 내일 다시 보낼 수 있어요.',
+  no_nudge: '이미 처리된 알림이에요.',
 };
 
 /** 오류(또는 오류 코드) → 안내 문구 */
@@ -269,3 +271,16 @@ export interface GroupDetail {
   invited: SUser[];
 }
 export const GROUP_MAX = 6;
+
+/** 같이 운동하자 (invite: 제안, reply: '나도 좋아요' 답장) */
+export interface Nudge {
+  id: string;
+  kind: 'invite' | 'reply';
+  at: number;
+  user: SUser;
+}
+export interface NudgesInfo {
+  inbox: Nudge[];
+  /** 오늘 내가 제안을 보낸 친구 id */
+  sent_today: string[];
+}

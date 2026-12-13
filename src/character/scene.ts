@@ -779,6 +779,8 @@ export interface GroupMember { look: Look; levels: Levels; pump: Part[]; lean?: 
 export interface GroupStageApi {
   /** 모두 같은 포즈 (조금씩 시간차) */
   setPose: (k: PoseKey) => void;
+  /** 순위대로 자리 바꾸기 (잘한 순 멤버 번호, null이면 원래 자리) */
+  setOrder: (order: number[] | null) => void;
   front: () => void;
   dispose: () => void;
 }
@@ -811,12 +813,24 @@ export function createGroupStage(
     return r;
   });
   st.fit();
+  // 자리: 기본은 멤버 순서대로, 순위가 있으면 1등 가운데·2등 왼쪽·3등 오른쪽·그다음 바깥으로
+  const homeX = rigs.map((r) => r.root.position.x);
+  let targetX = homeX.slice();
+  const setOrder = (order: number[] | null) => {
+    if (!order) { targetX = homeX.slice(); return; }
+    const xs = order.map((_, k) => (k === 0 ? 0 : (k % 2 ? -1 : 1) * Math.ceil(k / 2) * GAP));
+    const mid = xs.reduce((a, b) => a + b, 0) / xs.length;
+    targetX = homeX.slice();
+    order.forEach((m, k) => (targetX[m] = xs[k] - mid));
+  };
   const v = new T.Vector3();
   let last = performance.now(), raf = 0;
   const loop = (now: number) => {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     st.step();
+    const kx = reduceMotion() ? 1 : Math.min(1, dt * 3.5);
+    rigs.forEach((r, i) => { const p = r.root.position; p.x += (targetX[i] - p.x) * kx; });
     for (const r of rigs) r.tick(dt, now);
     st.renderer.render(st.scene, st.camera);
     // 머리 위 이름표
@@ -834,6 +848,7 @@ export function createGroupStage(
   raf = requestAnimationFrame(loop);
   return {
     setPose: (k) => rigs.forEach((r, i) => r.setPose(k, i * 0.12)),
+    setOrder,
     front: st.front,
     dispose: () => { cancelAnimationFrame(raf); for (const r of rigs) r.dispose(); st.dispose(); },
   };
