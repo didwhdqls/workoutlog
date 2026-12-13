@@ -70,7 +70,9 @@ const SHAPES: Record<string, Shape> = {
     for (const s of [1, -1]) for (let i = 0; i < 3; i++) ser += blob(wrap(t - s * (1.13 + i * 0.05)), p + i * 0.13, 0.09, 0.045, 3);
     return {
       chest: pec * 0.2 + sternum * 0.07 + pecDelt * 0.04,
-      lats: upTrap * 0.15 + midTrap * 0.1 + lowTrap * 0.08 + scap * 0.12 + teres * 0.08 + lat * 0.23 + latSide * 0.2 + erector * 0.09 + spine * 0.1 + scapG * 0.05 + latEdge * 0.06 + ser * 0.04,
+      // 등 상부: 승모·견갑 주변·척추기립근, 광배: 광배·옆구리 날개·전거근
+      upperBack: upTrap * 0.15 + midTrap * 0.1 + lowTrap * 0.08 + scap * 0.12 + teres * 0.08 + erector * 0.09 + spine * 0.1 + scapG * 0.05,
+      lats: lat * 0.23 + latSide * 0.2 + latEdge * 0.06 + ser * 0.04,
     };
   },
   belly: (t, p) => {
@@ -84,7 +86,7 @@ const SHAPES: Record<string, Shape> = {
     const lat = both((s) => latBand(-s * back, p, [1.05, 0.95], [0.32, 0.05], 0.3)) + both((s) => blob(wrap(t - s * 1.85), p - 0.62, 0.5, 0.3, 3)) * 0.5;
     const erector = both((s) => blob(back - s * 0.21, p + 0.05, 0.13, 0.8, 3));
     const spine = -g1(back, 0.055);
-    return { abs: ab * 0.09 + alba * 0.04 + rows * 0.03 + obl * 0.05 + oblG * 0.025, lats: lat * 0.14 + erector * 0.09 + spine * 0.08 };
+    return { abs: ab * 0.09 + alba * 0.04 + rows * 0.03 + obl * 0.05 + oblG * 0.025, lats: lat * 0.14, upperBack: erector * 0.09 + spine * 0.08 };
   },
   hips: (t, p) => {
     const back = wrap(t - PI);
@@ -178,13 +180,13 @@ const POSES: Record<PoseKey, () => Pose> = (() => {
       arm: sym([0.1, PI / 2, 1.6], [-1.72, 0, 0]),
       leg: (s) => (s > 0 ? { hip: [0, 0, 0.1], kn: [0, 0, 0] } : { hip: [0.22, 0, -0.06], kn: [0.42, 0, 0] }),
       turn: PI, lean: -0.04, head: -0.08, wide: 0.05,
-      boost: { lats: 0.5, biceps: 0.35, delts: 0.3, glutes: 0.25, hamstrings: 0.3, calves: 0.35 },
+      boost: { lats: 0.5, upperBack: 0.45, biceps: 0.35, delts: 0.3, glutes: 0.25, hamstrings: 0.3, calves: 0.35 },
     },
     bls: {
       arm: sym([-0.3, 0, 1.05], [-0.15, 0, -2.1]),
       leg: legSym([0, 0, 0.12], [0.04, 0, 0]),
       turn: PI, lean: -0.03, head: -0.04, wide: 0.13,
-      boost: { lats: 0.8, delts: 0.2, glutes: 0.2, hamstrings: 0.2, calves: 0.3 },
+      boost: { lats: 0.8, upperBack: 0.3, delts: 0.2, glutes: 0.2, hamstrings: 0.2, calves: 0.3 },
     },
     st: {
       arm: (s) => stArms()[s],
@@ -192,7 +194,7 @@ const POSES: Record<PoseKey, () => Pose> = (() => {
       turn: -0.6, lean: ST_LEAN, head: -0.05, hy: 0.6, wide: 0.03,
       boost: { triceps: 0.6, delts: 0.25, chest: 0.2, quads: 0.2, calves: 0.3 },
     },
-    mm: { arm: sym([-0.85, 0, 0.5], [-0.75, 0, -1.5]), leg: legSym([0, 0, 0.13], [0.12, 0, 0]), turn: 0, lean: 0.16, head: 0.12, wide: 0.04, boost: { chest: 0.45, delts: 0.35, biceps: 0.2, forearms: 0.35, lats: 0.25, abs: 0.15 } },
+    mm: { arm: sym([-0.85, 0, 0.5], [-0.75, 0, -1.5]), leg: legSym([0, 0, 0.13], [0.12, 0, 0]), turn: 0, lean: 0.16, head: 0.12, wide: 0.04, boost: { chest: 0.45, delts: 0.35, biceps: 0.2, forearms: 0.35, lats: 0.25, upperBack: 0.45, abs: 0.15 } },
     ant: {
       arm: sym([0.3, 0, 2.55], [0.25, 0, 2.25]),
       leg: (s) => (s > 0 ? { hip: [-0.32, 0, 0.04], kn: [0.06, 0, 0] } : { hip: [0.02, 0, -0.04], kn: [0, 0, 0] }),

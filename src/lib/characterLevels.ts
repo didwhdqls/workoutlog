@@ -10,9 +10,9 @@ const PART_OF: Record<SubMuscle, Part> = {
   chest: 'chest',
   'upper-chest': 'chest',
   lats: 'lats',
-  'mid-back': 'lats',
-  'lower-back': 'lats',
-  traps: 'lats',
+  'mid-back': 'upperBack',
+  'lower-back': 'upperBack',
+  traps: 'upperBack',
   'front-delt': 'delts',
   'side-delt': 'delts',
   'rear-delt': 'delts',
@@ -43,7 +43,7 @@ const LOOKBACK = 30;
  * 오늘부터 거꾸로 7일씩 끊어서, 오래된 주부터 차례로:
  *  - 그 주에 목표 볼륨을 채우면 +1주, 조금 모자라도 그만큼 거의 다 (목표의 절반 → +0.62주, 75% → +0.82주)
  *  - 한 주 동안 그 부위를 아예 안 하면 −1주 (조금씩 줄어듦)
- * 세트 수는 주동근 1세트, 보조로 쓴 부위 0.5세트로 셈. 한 운동이 한 부위에 주는 건 세트당 최대 1세트.
+ * 세트 수는 주동근 1세트, 보조로 쓴 부위 0.5세트로 셈.
  * 체지방(lean 0~1): 한 주 전체 세트가 20세트면 +1주, 적으면 한 만큼, 아예 쉬면 −1주. 13주 꾸준하면 가장 날렵.
  * levels: 캐릭터에 넘기는 0~3, pump: 오늘 운동한 부위.
  */
@@ -64,14 +64,9 @@ export function characterLevels(workouts: Workout[], ex: Map<string, Exercise>, 
       const n = countSets(e.sets);
       if (!n) continue;
       totals[i] += n;
-      // 세부 부위 여러 개가 캐릭터의 한 부위로 합쳐질 때는 더하지 않고 가장 큰 쪽만
-      // (예: 랫풀다운 광배 1 + 중부 등 0.5 → 등 1세트, 데드리프트 허리 0.5 + 승모 0.5 → 등 0.5세트)
-      const per = new Map<Part, number>();
       for (const [sub, amount] of exerciseLoad(ex.get(e.exerciseId))) {
         const part = PART_OF[sub];
-        if (part) per.set(part, Math.max(per.get(part) ?? 0, amount));
-      }
-      for (const [part, amount] of per) {
+        if (!part) continue;
         weeks[i][part] += n * amount;
         if (dayKey(t) === today) pump.add(part);
       }

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { ask, askText } from '../components/Dialog';
+import { ask, askText, notify } from '../components/Dialog';
 import { ExercisePicker } from '../components/ExercisePicker';
 import { GripChip, gripText, withRo } from '../components/GripPicker';
 import { Icon } from '../components/Icon';
@@ -115,6 +115,32 @@ export function ActiveWorkout() {
     else finishing.current = false;
   };
 
+  // 남은 세트를 한 번에 완료로 (빈 칸은 지난 기록·위 세트 값으로 채움, 채울 값이 없는 세트는 그대로)
+  const pendingCount = active.exercises.reduce((n, e) => n + e.sets.filter((s) => !s.done).length, 0);
+  const completeAll = async () => {
+    const ok = await ask({
+      title: '모든 세트를 완료할까요?',
+      message: `체크하지 않은 세트 ${pendingCount}개를 완료로 표시해요. 빈 칸은 지난 기록 값으로 채워져요.`,
+      ok: '전체 완료',
+      cancel: '취소',
+    });
+    if (!ok) return;
+    const st = useStore.getState;
+    let skipped = 0;
+    for (const e of st().active?.exercises ?? []) {
+      for (const s of e.sets) {
+        if (s.done) continue;
+        st().toggleSet(e.id, s.id);
+        const now = st().active?.exercises.find((x) => x.id === e.id)?.sets.find((x) => x.id === s.id);
+        if (now?.done && now.weight == null && now.reps == null && now.time == null) {
+          st().toggleSet(e.id, s.id);
+          skipped++;
+        }
+      }
+    }
+    if (skipped) await notify('일부 세트는 비워 뒀어요', `값을 채울 수 없는 세트 ${skipped}개는 완료하지 않았어요. 무게·횟수를 적고 체크해 주세요.`);
+  };
+
   const cancelWorkout = async () => {
     const ok = await ask({
       title: '운동을 취소할까요?',
@@ -222,6 +248,11 @@ export function ActiveWorkout() {
       <button className="btn soft block" style={{ marginTop: 4 }} onClick={() => setPicking(true)}>
         <Icon name="plus" size={18} /> 운동 추가
       </button>
+      {pendingCount > 0 && (
+        <button className="btn soft block" style={{ marginTop: 10 }} onClick={() => void completeAll()}>
+          <Icon name="check" size={18} /> 모든 세트 완료 ({pendingCount})
+        </button>
+      )}
       <button className="btn danger block" style={{ marginTop: 10 }} onClick={cancelWorkout}>
         운동 취소
       </button>

@@ -2,7 +2,8 @@
 
 export const PARTS = [
   ['chest', '가슴'],
-  ['lats', '등'],
+  ['upperBack', '등 상부'],
+  ['lats', '광배'],
   ['delts', '어깨'],
   ['biceps', '이두'],
   ['triceps', '삼두'],
@@ -27,7 +28,8 @@ export const LEAN_WEEKLY_SETS = 20;
 /** 부위별 한 주 목표 세트 (보조로 쓴 부위는 0.5세트로 셈). 채우면 그 주 성장 +1주 */
 export const WEEKLY_TARGET: Record<Part, number> = {
   chest: 8,
-  lats: 10,
+  upperBack: 8,
+  lats: 8,
   delts: 8,
   biceps: 6,
   triceps: 6,
