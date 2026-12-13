@@ -4,7 +4,7 @@ import { ask, notify } from '../components/Dialog';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
 import { dayKey } from '../lib/calendar';
-import { poseRanks } from '../lib/groupTrophy';
+import { overallRanks, poseRanks } from '../lib/groupTrophy';
 import { errorText, GROUP_MAX, type FriendsInfo, type GroupDetail, type GroupInvite, type GroupSummary, type SUser } from '../lib/socialApi';
 import { call, refreshUnread, useSocial } from '../social';
 import { POSE_NAME, POSE_ORDER, sanitizeLook, type PoseKey } from '../character/types';
@@ -200,6 +200,16 @@ export function GroupPage() {
   const [pose, setPose] = useState<PoseKey>('relax');
   const [front, setFront] = useState(0);
   const [posedown, setPosedown] = useState(false);
+  // 종합 순위 보기 (모스트 머스큘러 다음). 캐릭터는 라인업 자세로
+  const [overall, setOverall] = useState(false);
+  const showPose = (k: PoseKey) => {
+    setOverall(false);
+    setPose(k);
+  };
+  const showOverall = () => {
+    setOverall(true);
+    setPose('lu');
+  };
   const [inviting, setInviting] = useState(false);
   const [unread, setUnread] = useState(0);
   const timer = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
@@ -217,19 +227,20 @@ export function GroupPage() {
     void load();
   }, [load]);
 
-  // 포즈다운: 라인업과 규정 포즈를 차례로 (3.5초씩), 끝나면 편하게
+  // 포즈다운: 라인업과 규정 포즈를 차례로 (3.5초씩), 마지막에 종합 순위
   useEffect(() => {
     clearInterval(timer.current);
     if (!posedown) return;
     let i = 0;
-    setPose(POSE_ORDER[0]);
+    showPose(POSE_ORDER[0]);
     timer.current = setInterval(() => {
       i++;
-      if (i >= POSE_ORDER.length) {
+      if (i < POSE_ORDER.length) showPose(POSE_ORDER[i]);
+      else if (i === POSE_ORDER.length) showOverall(); // 마지막은 종합 순위 (그대로 둠)
+      else {
         clearInterval(timer.current);
         setPosedown(false);
-        setPose('relax');
-      } else setPose(POSE_ORDER[i]);
+      }
     }, 3500);
     return () => clearInterval(timer.current);
   }, [posedown]);
@@ -245,10 +256,16 @@ export function GroupPage() {
       })),
     [g, today],
   );
-  const ranks = useMemo(() => poseRanks(pose, members.map((m) => ({ lv: m.levels, lean: m.lean }))), [pose, members]);
+  const judged = useMemo(() => members.map((m) => ({ lv: m.levels, lean: m.lean })), [members]);
+  const ranks = useMemo(() => (overall ? overallRanks(judged) : poseRanks(pose, judged)), [overall, pose, judged]);
+  const names = g ? g.members.map((m) => (m.id === me?.id ? '나' : m.nickname)) : [];
+  const podium = overall ? [1, 2, 3].flatMap((r) => names.filter((_, i) => ranks[i] === r).map((n) => `${['', '🥇', '🥈', '🥉'][r]}${n}`)).join(' ') : '';
   const next = () => {
     setPosedown(false);
-    setPose(POSE_ORDER[(POSE_ORDER.indexOf(pose as (typeof POSE_ORDER)[number]) + 1) % POSE_ORDER.length]);
+    if (overall) return showPose(POSE_ORDER[0]);
+    const i = POSE_ORDER.indexOf(pose as (typeof POSE_ORDER)[number]);
+    if (i === POSE_ORDER.length - 1) showOverall();
+    else showPose(POSE_ORDER[(i + 1) % POSE_ORDER.length]);
   };
 
   const leave = async () => {
@@ -288,7 +305,7 @@ export function GroupPage() {
               <GroupStageView
                 key={g.members.map((m) => m.id).join(',')}
                 members={members}
-                names={g.members.map((m) => (m.id === me?.id ? '나' : m.nickname))}
+                names={names}
                 ranks={ranks}
                 pose={pose}
                 frontKey={front}
@@ -301,32 +318,41 @@ export function GroupPage() {
                 정면
               </button>
             </div>
-            <div className="char-hint">{pose === 'relax' ? '끌어서 돌리기 · 눌러서 다음 포즈' : POSE_NAME[pose]}</div>
+            <div className="char-hint">{overall ? `🏆 종합 순위${podium ? ' · ' + podium : ''}` : pose === 'relax' ? '끌어서 돌리기 · 눌러서 다음 포즈' : POSE_NAME[pose]}</div>
           </div>
           <div className="row" style={{ gap: 8, marginBottom: 8 }}>
             <button className={'btn sm ' + (posedown ? 'primary' : 'soft')} onClick={() => setPosedown((v) => !v)}>
               🏆 {posedown ? '포즈다운 멈추기' : '포즈다운'}
             </button>
-            <span className="tiny muted grow">라인업부터 규정 포즈를 차례로 하고, 포즈마다 그 근육이 큰 순서로 🥇🥈🥉</span>
+            <span className="tiny muted grow">라인업부터 규정 포즈를 차례로 하고, 포즈마다 그 근육이 큰 순서로 🥇🥈🥉, 마지막에 종합 순위</span>
           </div>
           <div className="chips" style={{ marginBottom: 6 }}>
             {POSE_ORDER.map((k) => (
               <button
                 key={k}
-                className={'chip' + (pose === k ? ' on' : '')}
+                className={'chip' + (!overall && pose === k ? ' on' : '')}
                 onClick={() => {
                   setPosedown(false);
-                  setPose(k);
+                  showPose(k);
                 }}
               >
                 {POSE_NAME[k]}
               </button>
             ))}
             <button
-              className={'chip' + (pose === 'relax' ? ' on' : '')}
+              className={'chip' + (overall ? ' on' : '')}
               onClick={() => {
                 setPosedown(false);
-                setPose('relax');
+                showOverall();
+              }}
+            >
+              🏆 종합
+            </button>
+            <button
+              className={'chip' + (!overall && pose === 'relax' ? ' on' : '')}
+              onClick={() => {
+                setPosedown(false);
+                showPose('relax');
               }}
             >
               편하게

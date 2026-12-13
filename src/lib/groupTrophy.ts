@@ -29,12 +29,31 @@ export function poseScore(pose: PoseKey, lv: Levels, lean = 0) {
   return s + (j.lean ?? 0) * lean;
 }
 
-/** 멤버마다 순위 (1~3등, 그 밖이나 근육 없음은 0). 동점이면 같은 순위 (1·1·3등) */
-export function poseRanks(pose: PoseKey, members: { lv: Levels; lean?: number }[]): number[] {
-  const scores = members.map((m) => poseScore(pose, m.lv, m.lean));
+/** 점수 → 순위 (1~3등, 그 밖이나 점수 거의 0은 0). 동점이면 같은 순위 (1·1·3등) */
+function ranksOf(scores: number[], min = 0.05, eps = 0.01): number[] {
   return scores.map((s) => {
-    if (s <= 0.05) return 0;
-    const rank = 1 + scores.filter((o) => o - s >= 0.01).length;
+    if (s <= min) return 0;
+    const rank = 1 + scores.filter((o) => o - s >= eps).length;
     return rank <= 3 ? rank : 0;
   });
+}
+
+/** 멤버마다 그 포즈 순위 */
+export function poseRanks(pose: PoseKey, members: { lv: Levels; lean?: number }[]): number[] {
+  return ranksOf(members.map((m) => poseScore(pose, m.lv, m.lean)));
+}
+
+/** 그 포즈 만점 (모든 부위 3단계 + 체지방 최대) */
+const maxScore = (j: Judge) => Object.values(j.parts).reduce((n, w) => n + 3 * (w ?? 0), 0) + (j.lean ?? 0);
+
+/**
+ * 종합 점수: 포즈마다 만점 대비 비율(0~1)을 더함 → 모든 포즈가 같은 비중.
+ * (포즈 9개면 0~9)
+ */
+export function overallScore(lv: Levels, lean = 0) {
+  return (Object.keys(JUDGE) as (keyof typeof JUDGE)[]).reduce((n, k) => n + poseScore(k, lv, lean) / maxScore(JUDGE[k]), 0);
+}
+
+export function overallRanks(members: { lv: Levels; lean?: number }[]): number[] {
+  return ranksOf(members.map((m) => overallScore(m.lv, m.lean)), 0.01, 0.002);
 }
