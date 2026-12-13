@@ -288,7 +288,7 @@ const SPEC: ExSpec[] = [
     muscle: 'back',
     v: [m('lf', 'stack'), m('tg', 'stack'), m('matrix', 'stack'), m('cybex', 'stack'), ...many('stack', ['precor', 'hoist', 'atlantis'])],
   },
-  { id: 'deadlift', name: '데드리프트', muscle: 'back', v: [e('barbell'), e('barbell', '트랩바', '-trap')] },
+  { id: 'deadlift', name: '데드리프트', muscle: 'legs', v: [e('barbell'), e('barbell', '트랩바', '-trap')] },
   { id: 'back-extension', name: '백 익스텐션', muscle: 'back', v: [e('other', '45도 로만체어'), m('lf', 'stack'), m('tg', 'stack')] },
   { id: 'straight-arm-pulldown', name: '스트레이트 암 풀다운', muscle: 'back', v: [e('cable')] },
   { id: 'pullover', name: '풀오버 머신', muscle: 'back', v: [m('nautilus', 'stack'), m('panatta', 'stack'), m('gym80', 'plate')] },
@@ -617,9 +617,10 @@ const SPEC: ExSpec[] = [
  * v23: 프론트 레이즈 추가
  * v25: 원암 리어 델트 플라이 추가
  * v26: 케이블 베이지안 컬 추가
+ * v27: 데드리프트 주 부위를 등 → 하체(햄스트링), 등은 보조
  * v24: 세트 종류 '실패 지점까지'·'레스트-포즈'를 표시(tags)로 옮김 (드롭과 함께 붙일 수 있게)
  */
-export const SEED_VERSION = 26;
+export const SEED_VERSION = 27;
 
 /** v21: 스쿼트 기구 → 스쿼트 프레스 운동의 기구 */
 export const SEED_V21_MOVE: Record<string, string> = {

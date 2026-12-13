@@ -69,5 +69,11 @@ export function mergeSeed(state: DataState): DataState {
     if (active) active = { ...active, exercises: active.exercises.map((e) => ({ ...e, sets: e.sets.map(fix) })) };
   }
 
-  return { ...state, exercises: exercisesV18, variants, workouts, routines, active, seedVersion: SEED_VERSION };
+  // v27: 데드리프트는 하체(햄스트링) 운동, 등은 보조. 사용자가 다른 부위로 바꿔 둔 건 그대로
+  const exercisesV27 =
+    (state.seedVersion ?? 0) < 27
+      ? exercisesV18.map((x) => (x.id === 'deadlift' && x.muscle === 'back' ? { ...x, muscle: 'legs' as const, sub: undefined } : x))
+      : exercisesV18;
+
+  return { ...state, exercises: exercisesV27, variants, workouts, routines, active, seedVersion: SEED_VERSION };
 }

@@ -77,7 +77,7 @@ export const SECONDARY: Record<string, SubMuscle[]> = {
   'dumbbell-row': ['mid-back', 'biceps'],
   'pull-up': ['biceps', 'mid-back'],
   'assisted-pull-up': ['biceps', 'mid-back'],
-  deadlift: ['hamstrings', 'glutes', 'traps', 'forearms'],
+  deadlift: ['glutes', 'lower-back', 'traps', 'forearms'],
   'back-extension': ['glutes', 'hamstrings'],
   pullover: ['chest'],
 
