@@ -127,6 +127,8 @@ export interface WeekPoint {
   sets: number;
   workouts: number;
   durationMs: number;
+  /** 유산소 시간(초) */
+  cardioSec: number;
 }
 
 /**
@@ -150,6 +152,7 @@ export function periodSeries(
     sets: 0,
     workouts: 0,
     durationMs: 0,
+    cardioSec: 0,
   }));
   const index = new Map(pts.map((w, i) => [w.start, i]));
   for (const w of workouts) {
@@ -160,7 +163,10 @@ export function periodSeries(
     let touched = false;
     for (const entry of w.exercises) {
       const x = ex.get(entry.exerciseId);
-      if (x?.muscle === 'cardio') continue;
+      if (x?.muscle === 'cardio') {
+        for (const s of entry.sets) if (isWorkSet(s)) p.cardioSec += s.time ?? 0;
+        continue;
+      }
       if (muscle !== 'all' && (x?.muscle ?? 'other') !== muscle) continue;
       const v = entry.variantId ? variants.get(entry.variantId) : undefined;
       const unit = v?.unit || 'kg';

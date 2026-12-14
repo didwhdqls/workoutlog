@@ -132,10 +132,10 @@ export function Profile() {
             </span>
           </div>
           <div className="tiny muted tnum" style={{ marginLeft: 80 }}>
-            이번 주 전체 {char.weekTotal}/{LEAN_WEEKLY_SETS}세트{char.weekTotal >= LEAN_WEEKLY_SETS ? ' ✓' : ''} · 꾸준히 {Math.round(char.leanWeeks * 10) / 10}/{LEAN_WEEKS}주
+            이번 주 전체 {Math.round(char.weekTotal * 10) / 10}/{LEAN_WEEKLY_SETS}세트{char.weekTotal >= LEAN_WEEKLY_SETS ? ' ✓' : ''} · 꾸준히 {Math.round(char.leanWeeks * 10) / 10}/{LEAN_WEEKS}주
           </div>
           <div className="tiny faint" style={{ marginLeft: 80, marginTop: 2 }}>
-            꾸준히 운동할수록 지방이 빠져서 몸이 날씬해지고 근육 경계(특히 복근)가 선명해져요.
+            꾸준히 운동할수록 지방이 빠져서 몸이 날씬해지고 근육 경계(특히 복근)가 선명해져요. 유산소는 20분을 1세트로 쳐요.
           </div>
         </div>
         {PARTS.map(([k, name]) => {

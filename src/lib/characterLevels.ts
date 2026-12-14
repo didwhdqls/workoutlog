@@ -1,7 +1,7 @@
 import type { Exercise, Workout } from '../types';
 import type { SubMuscle } from '../data/muscles';
 import { exerciseLoad } from './fatigue';
-import { countSets } from './stats';
+import { countSets, isWorkSet } from './stats';
 import { dayKey } from './calendar';
 import { PARTS, WEEKLY_TARGET, MAX_WEEKS, LEAN_WEEKS, LEAN_WEEKLY_SETS, type Levels, type Part } from '../character/types';
 
@@ -28,6 +28,8 @@ const PART_OF: Record<SubMuscle, Part> = {
 };
 
 const WEEK = 7 * 864e5;
+/** 유산소 이만큼(초)을 체지방 계산에서 1세트로 침 (20분) */
+export const CARDIO_SEC_PER_SET = 20 * 60;
 /**
  * 목표 대비 한 만큼 → 그 주 성장 (0~1주). 조금 모자라도 거의 다 자라게 완만한 곡선
  * 예: 목표의 50% → 0.62주, 75% → 0.82주, 90% → 0.93주, 100% 이상 → 1주
@@ -45,6 +47,7 @@ const LOOKBACK = 30;
  *  - 한 주 동안 그 부위를 아예 안 하면 −1주 (조금씩 줄어듦)
  * 세트 수는 주동근 1세트, 보조로 쓴 부위 0.5세트로 셈.
  * 체지방(lean 0~1): 한 주 전체 세트가 20세트면 +1주, 적으면 한 만큼, 아예 쉬면 −1주. 13주 꾸준하면 가장 날렵.
+ * 유산소는 근육 성장 없이 체지방에만: 20분 = 1세트.
  * levels: 캐릭터에 넘기는 0~3, pump: 오늘 운동한 부위.
  */
 export function characterLevels(workouts: Workout[], ex: Map<string, Exercise>, now = Date.now()) {
@@ -61,6 +64,11 @@ export function characterLevels(workouts: Workout[], ex: Map<string, Exercise>, 
     const i = Math.floor((now - t) / WEEK);
     if (i >= LOOKBACK) continue;
     for (const e of w.exercises) {
+      // 유산소: 세트 대신 시간으로 체지방에만 반영 (20분 = 1세트)
+      if (ex.get(e.exerciseId)?.muscle === 'cardio') {
+        totals[i] += e.sets.filter(isWorkSet).reduce((t, s) => t + (s.time ?? 0), 0) / CARDIO_SEC_PER_SET;
+        continue;
+      }
       const n = countSets(e.sets);
       if (!n) continue;
       totals[i] += n;

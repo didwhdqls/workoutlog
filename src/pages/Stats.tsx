@@ -6,7 +6,7 @@ import { Icon } from '../components/Icon';
 import { PRSummary } from '../components/PRSummary';
 import { SUB_LABEL, SUBS_BY_GROUP } from '../data/muscles';
 import { fmtGuide, GROUP_GUIDE, guideStatus, STATUS_LABEL, SUB_GUIDE, type GuideStatus, type VolumeGuide } from '../data/volumeGuide';
-import { fmtVolume, latestBodyweight } from '../lib/stats';
+import { fmtVolume, isWorkSet, latestBodyweight } from '../lib/stats';
 import { fmtDurationLong } from '../lib/util';
 import {
   computeWeek,
@@ -257,6 +257,19 @@ export function Stats({ embedded = false }: { embedded?: boolean }) {
         </div>
       </div>
 
+      <CardioCard
+        series={series}
+        period={period}
+        sel={sel}
+        selEnd={selEnd}
+        cardioSec={cur.cardioSec}
+        prevSec={prevSame.cardioSec}
+        deltaLabel={deltaLabel}
+        unitWord={unitWord}
+        onSelect={setSelected}
+        barLabel={barLabel}
+      />
+
       <div className="section-title">
         부위별 세트 · 권장량
         {period === 'month' && <span className="tiny faint">주 평균으로 비교</span>}
@@ -440,5 +453,92 @@ export function MuscleRow({
         </div>
       )}
     </div>
+  );
+}
+
+/** 유산소: 기간 합계 시간, 기간별 막대, 운동별 시간 */
+function CardioCard({
+  series,
+  period,
+  sel,
+  selEnd,
+  cardioSec,
+  prevSec,
+  deltaLabel,
+  unitWord,
+  onSelect,
+  barLabel,
+}: {
+  series: WeekPoint[];
+  period: Period;
+  sel: number;
+  selEnd: number;
+  cardioSec: number;
+  prevSec: number;
+  deltaLabel: string;
+  unitWord: string;
+  onSelect: (t: number) => void;
+  barLabel: (start: number) => string;
+}) {
+  const workouts = useStore((s) => s.workouts);
+  const maps = useMaps();
+  // 이 기간에 한 유산소 운동별 시간
+  const byEx = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const w of workouts) {
+      if (w.startedAt < sel || w.startedAt >= selEnd) continue;
+      for (const e of w.exercises) {
+        if (maps.ex.get(e.exerciseId)?.muscle !== 'cardio') continue;
+        const sec = e.sets.filter(isWorkSet).reduce((t, s) => t + (s.time ?? 0), 0);
+        if (sec > 0) m.set(e.exerciseId, (m.get(e.exerciseId) ?? 0) + sec);
+      }
+    }
+    return [...m.entries()].sort((a, b) => b[1] - a[1]);
+  }, [workouts, sel, selEnd, maps]);
+  const min = (sec: number) => Math.round(sec / 60);
+  const any = series.some((p) => p.cardioSec > 0) || cardioSec > 0;
+  const diff = min(cardioSec) - min(prevSec);
+  return (
+    <>
+      <div className="section-title">유산소</div>
+      <div className="card" style={{ padding: '12px 8px 8px' }}>
+        <div className="row" style={{ padding: '0 8px 8px', gap: 8, alignItems: 'baseline' }}>
+          <b style={{ fontSize: 22 }}>{min(cardioSec)}</b>
+          <span className="small muted">분</span>
+          <span className="tiny faint grow">
+            {deltaLabel} {min(prevSec)}분{diff !== 0 && ` · ${diff > 0 ? '▲' : '▼'} ${Math.abs(diff)}분`}
+          </span>
+        </div>
+        {any ? (
+          <BarChart
+            bars={series.map((pt) => ({
+              key: pt.start,
+              label: barLabel(pt.start),
+              value: pt.cardioSec / 60,
+              tip: `${min(pt.cardioSec)}분`,
+              tipSub: fmtPeriod(pt.start, period),
+            }))}
+            selectedKey={sel}
+            onSelect={onSelect}
+            integer
+            fmtAxis={(v) => (v >= 60 ? `${Math.round((v / 60) * 10) / 10}h` : `${Math.round(v)}m`)}
+          />
+        ) : (
+          <div className="small faint" style={{ padding: '4px 8px 8px' }}>
+            러닝머신·실내 자전거 같은 유산소 운동을 기록하면 {unitWord}별 시간이 여기 쌓여요.
+          </div>
+        )}
+        {byEx.length > 0 && (
+          <div style={{ padding: '6px 8px 0' }}>
+            {byEx.map(([id, sec]) => (
+              <div key={id} className="row small" style={{ justifyContent: 'space-between', padding: '3px 0' }}>
+                <span className="muted">{maps.ex.get(id)?.name ?? '?'}</span>
+                <b>{min(sec)}분</b>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </>
   );
 }
