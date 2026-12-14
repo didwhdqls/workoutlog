@@ -613,10 +613,10 @@ function makeRig(init: RigInit): Rig {
     torso.scale.set(1 + pc.wide, 1 + breathe, 1 + pc.wide * 0.5);
     headG.rotation.x = pc.head + pc.lean;
     headG.rotation.y = pc.hy;
-    bellyM.scale.set(0.66 * (1 - 0.09 * pc.vac) * (1 - 0.15 * lean), 0.56 * (1 - 0.03 * lean), 0.53 * (1 - 0.24 * pc.vac) * (1 - 0.2 * lean));
-    chestM.scale.set(0.6 * (1 + 0.04 * pc.vac) * (1 - 0.03 * lean), 0.6, 0.47 * (1 + 0.05 * pc.vac) * (1 - 0.06 * lean));
-    hipsM.scale.set(0.5 * (1 - 0.1 * lean), 0.32, 0.41 * (1 - 0.12 * lean));
-    for (const { m, r } of limbs) m.scale.set(r[0] * (1 - 0.1 * lean), r[1], r[2] * (1 - 0.1 * lean));
+    bellyM.scale.set(0.66 * (1 - 0.09 * pc.vac) * (1 - 0.26 * lean), 0.56 * (1 - 0.06 * lean), 0.53 * (1 - 0.24 * pc.vac) * (1 - 0.34 * lean));
+    chestM.scale.set(0.6 * (1 + 0.04 * pc.vac) * (1 - 0.06 * lean), 0.6, 0.47 * (1 + 0.05 * pc.vac) * (1 - 0.11 * lean));
+    hipsM.scale.set(0.5 * (1 - 0.17 * lean), 0.32, 0.41 * (1 - 0.2 * lean));
+    for (const { m, r } of limbs) m.scale.set(r[0] * (1 - 0.15 * lean), r[1], r[2] * (1 - 0.15 * lean));
     const cl = Math.cos(pc.lean), sl = Math.sin(pc.lean);
     headG.position.set(0, (2.06 + breathe * 0.6) * cl, 2.06 * sl);
     for (const a of arms) a.sh.position.set(a.s * 0.6, 1.5 * cl, 1.5 * sl);
